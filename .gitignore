@@ -2,7 +2,6 @@
 rba-provider/target/
 *.class
 *.jar
-!keycloak/providers/*.jar
 .env
 
 # IDE
