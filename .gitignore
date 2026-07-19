@@ -1,0 +1,29 @@
+# Build
+rba-provider/target/
+*.class
+*.jar
+!keycloak/providers/*.jar
+.env
+
+# IDE
+.idea/
+*.iml
+.vscode/
+!.vscode/settings.json
+*.swp
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+docker-data/
+
+# Maven
+.mvn/timing.properties
+
+# AI
+.claude/
+CLAUDE.md
+PROJEKTPLAN.md
