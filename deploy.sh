@@ -9,7 +9,7 @@ CONTAINER_NAME="keycloak-dev"
 
 cd "$SCRIPT_DIR"
 
-mvn -f "$PROVIDER_DIR/pom.xml" clean package
+"$PROVIDER_DIR/mvnw" -f "$PROVIDER_DIR/pom.xml" clean package
 
 rm -f "$TARGET_DIR"/*.jar
 cp "$PROVIDER_DIR/target/"*.jar "$TARGET_DIR"/
