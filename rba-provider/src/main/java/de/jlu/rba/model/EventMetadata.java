@@ -1,0 +1,18 @@
+package de.jlu.rba.model;
+
+import java.time.Instant;
+import java.util.Objects;
+
+public record EventMetadata (String realmId, String userId, Instant timestamp) {
+    public EventMetadata {
+        validateIdentifier(realmId, "realmId");
+        validateIdentifier(userId, "userId");        
+        Objects.requireNonNull(timestamp, "timestamp can not be null");
+    }
+
+    private static void validateIdentifier(String value, String paramName) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(paramName + " can not be null or a blank String value.");
+        }
+    }
+}

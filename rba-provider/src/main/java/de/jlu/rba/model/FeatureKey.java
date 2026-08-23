@@ -1,0 +1,31 @@
+package de.jlu.rba.model;
+
+public enum FeatureKey {
+    IP_ADDRESS("ip_address"),
+    IP_ASN("ip_asn"),
+    IP_COUNTRY("ip_country"),
+
+    UA_STRING("ua_string"),
+    UA_BROWSER("ua_browser"),
+    UA_OS("ua_os"),
+    UA_DEVICE_TYPE("ua_device_type");
+
+    private final String key;
+
+    FeatureKey(String key) {
+        this.key = key;
+    }
+
+    public String getKey() {
+        return key;
+    }
+
+    public static FeatureKey fromKey(String key) {
+        for (FeatureKey fk : values()) {
+            if (fk.key.equals(key)) {
+                return fk;
+            }
+        }
+        throw new IllegalArgumentException("Unknown FeatureKey: " + key);
+    }
+}
