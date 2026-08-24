@@ -28,6 +28,7 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD}
       KC_HTTP_ENABLED: "true"
+      KC_LOG_LEVEL: info,de.jlu.rba:debug
       DEBUG: "true"
       DEBUG_PORT: "*:8787"
     volumes:

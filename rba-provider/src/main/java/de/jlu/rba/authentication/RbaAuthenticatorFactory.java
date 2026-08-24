@@ -12,18 +12,17 @@ import org.keycloak.provider.ProviderConfigProperty;
 
 public class RbaAuthenticatorFactory implements AuthenticatorFactory {
 
-    static final RbaAuthenticator SINGLETON = new RbaAuthenticator();
     public static final String PROVIDER_ID = "rba-authenticator";
     static final Requirement[] requirementChoices = {Requirement.REQUIRED, Requirement.DISABLED};
+    private static final RbaFeatureExtractor FEATURE_EXTRACTOR = new RbaFeatureExtractor();
 
     @Override
     public void close() {
-        // TODO Auto-generated method stub
     }
 
     @Override
     public Authenticator create(KeycloakSession session) {
-        return SINGLETON;
+        return new RbaAuthenticator(FEATURE_EXTRACTOR);
     }
 
     @Override
@@ -33,13 +32,10 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
 
     @Override
     public void init(Scope config) {
-        // TODO Auto-generated method stub
     }
 
     @Override
     public void postInit(KeycloakSessionFactory factory) {
-        // TODO Auto-generated method stub
-        
     }
 
     @Override
@@ -49,7 +45,6 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
 
     @Override
     public String getReferenceCategory() {
-        // TODO Auto-generated method stub
         return null;
     }
 
@@ -60,13 +55,11 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
 
     @Override
     public boolean isConfigurable() {
-        // TODO Auto-generated method stub
         return false;
     }
 
     @Override
     public boolean isUserSetupAllowed() {
-        // TODO Auto-generated method stub
         return false;
     }
 
