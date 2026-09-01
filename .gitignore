@@ -26,3 +26,7 @@ docker-data/
 .claude/
 CLAUDE.md
 PROJEKTPLAN.md
+docs/
+
+# Data
+geoip-data/
