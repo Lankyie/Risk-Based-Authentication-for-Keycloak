@@ -1,0 +1,168 @@
+package de.jlu.rba.model;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+import org.junit.jupiter.api.Test;
+
+class StatEdgeTest {
+
+    @Test
+    void everyFeatureKeyHasExactlyOneMarginalEdge() {
+        Set<FeatureKey> seen = EnumSet.noneOf(FeatureKey.class);
+        for (StatEdge edge : StatEdge.values()) {
+            if (edge.isMarginal()) {
+                assertTrue(seen.add(edge.child()), "duplicate marginal edge for " + edge.child());
+            }
+        }
+        assertEquals(EnumSet.allOf(FeatureKey.class), seen);
+    }
+
+    @Test
+    void conditionalEdgesFormAStarNotAChain() {
+        Set<FeatureKey> parents = EnumSet.noneOf(FeatureKey.class);
+        for (StatEdge edge : StatEdge.values()) {
+            if (!edge.isMarginal()) {
+                parents.add(edge.parent());
+            }
+        }
+        assertEquals(EnumSet.of(FeatureKey.IP_ADDRESS, FeatureKey.UA_STRING), parents);
+    }
+
+    @Test
+    void noParentIsAlsoAChildOfAConditionalEdge() {
+        Set<FeatureKey> parents = EnumSet.noneOf(FeatureKey.class);
+        Set<FeatureKey> children = EnumSet.noneOf(FeatureKey.class);
+        for (StatEdge edge : StatEdge.values()) {
+            if (!edge.isMarginal()) {
+                parents.add(edge.parent());
+                children.add(edge.child());
+            }
+        }
+        for (FeatureKey parent : parents) {
+            assertFalse(children.contains(parent), parent + " is both parent and child");
+        }
+    }
+
+    @Test
+    void ipHasTwoChildEdgesAndUaHasThree() {
+        Map<FeatureKey, Integer> counts = new EnumMap<>(FeatureKey.class);
+        for (StatEdge edge : StatEdge.values()) {
+            if (!edge.isMarginal()) {
+                counts.merge(edge.parent(), 1, Integer::sum);
+            }
+        }
+        assertEquals(2, counts.get(FeatureKey.IP_ADDRESS));
+        assertEquals(3, counts.get(FeatureKey.UA_STRING));
+    }
+
+    @Test
+    void parentChildPairsAreUnique() {
+        Set<String> pairs = new HashSet<>();
+        for (StatEdge edge : StatEdge.values()) {
+            String pair = (edge.isMarginal() ? StatEdge.ROOT : edge.parent().name())
+                    + "->" + edge.child().name();
+            assertTrue(pairs.add(pair), "duplicate edge: " + pair);
+        }
+    }
+
+    @Test
+    void noEdgePointsToItsOwnParent() {
+        for (StatEdge edge : StatEdge.values()) {
+            if (!edge.isMarginal()) {
+                assertNotEquals(edge.parent(), edge.child(), edge + " is a self edge");
+            }
+        }
+    }
+
+    @Test
+    void marginalEdgesHaveNoParent() {
+        for (StatEdge edge : StatEdge.values()) {
+            if (edge.isMarginal()) {
+                assertNull(edge.parent());
+            }
+        }
+    }
+
+    @Test
+    void marginalDiscriminatorIsTheRootSentinel() {
+        for (StatEdge edge : StatEdge.values()) {
+            if (edge.isMarginal()) {
+                assertEquals(StatEdge.ROOT, edge.parentDiscriminator());
+            }
+        }
+    }
+
+    @Test
+    void conditionalDiscriminatorIsTheParentKey() {
+        for (StatEdge edge : StatEdge.values()) {
+            if (!edge.isMarginal()) {
+                assertEquals(edge.parent().getKey(), edge.parentDiscriminator());
+            }
+        }
+    }
+
+    @Test
+    void rootSentinelIsNotAValidFeatureKey() {
+        for (FeatureKey key : FeatureKey.values()) {
+            assertNotEquals(StatEdge.ROOT, key.getKey());
+        }
+    }
+
+    @Test
+    void rootSentinelDiffersFromTheUnresolvedSentinel() {
+        assertNotEquals(StatEdge.ROOT, FeatureValues.UNRESOLVED);
+    }
+
+    @Test
+    void rootSentinelIsNotEmpty() {
+        assertFalse(StatEdge.ROOT.isEmpty(), "empty root breaks Oracle primary keys");
+    }
+
+    @Test
+    void parentValueReturnsRootForMarginalEdges() {
+        FeatureValues features = features("ip-1", "ua-1");
+        for (StatEdge edge : StatEdge.values()) {
+            if (edge.isMarginal()) {
+                assertEquals(StatEdge.ROOT, edge.parentValue(features));
+            }
+        }
+    }
+
+    @Test
+    void parentValueUsesSurrogateForUserAgentParent() {
+        FeatureValues features = features("ip-1", "ua-1");
+
+        assertEquals(ValueSurrogate.of("ua-1"), StatEdge.OS_GIVEN_UA.parentValue(features));
+        assertEquals("ip-1", StatEdge.COUNTRY_GIVEN_IP.parentValue(features));
+    }
+
+    @Test
+    void parentValuePassesSentinelThrough() {
+        FeatureValues features = features(FeatureValues.UNRESOLVED, FeatureValues.UNRESOLVED);
+
+        assertEquals(FeatureValues.UNRESOLVED, StatEdge.COUNTRY_GIVEN_IP.parentValue(features));
+        assertEquals(FeatureValues.UNRESOLVED, StatEdge.OS_GIVEN_UA.parentValue(features));
+    }
+
+    private static FeatureValues features(String ip, String userAgent) {
+        Map<FeatureKey, String> values = new EnumMap<>(FeatureKey.class);
+        values.put(FeatureKey.IP_ADDRESS, ip);
+        values.put(FeatureKey.IP_COUNTRY, "DE");
+        values.put(FeatureKey.IP_ASN, "asn-1");
+        values.put(FeatureKey.UA_STRING, userAgent);
+        values.put(FeatureKey.UA_BROWSER, "Firefox");
+        values.put(FeatureKey.UA_OS, "Linux");
+        values.put(FeatureKey.UA_DEVICE_TYPE, "Desktop");
+        return new FeatureValues(values);
+    }
+}

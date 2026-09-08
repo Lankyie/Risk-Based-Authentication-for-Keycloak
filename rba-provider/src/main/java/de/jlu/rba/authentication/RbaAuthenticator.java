@@ -11,21 +11,28 @@ import org.jboss.logging.Logger;
 import org.keycloak.authentication.AuthenticationFlowContext;
 import org.keycloak.authentication.AuthenticationFlowError;
 import org.keycloak.authentication.Authenticator;
+import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 
 import com.maxmind.geoip2.exception.GeoIp2Exception;
 
+import de.jlu.rba.events.RbaEventListenerProvider;
 import de.jlu.rba.geoIp.GeoIpComponent;
 import de.jlu.rba.model.EventMetadata;
 import de.jlu.rba.model.FeatureKey;
 import de.jlu.rba.model.FeatureValues;
-import de.jlu.rba.model.ScoringGate;
-import de.jlu.rba.model.UserAgentFeatures;
 import de.jlu.rba.model.LoginContext;
+import de.jlu.rba.model.ScoringGate;
+import de.jlu.rba.model.TofuMode;
+import de.jlu.rba.model.UserAgentFeatures;
+import de.jlu.rba.model.UserHistory;
+import de.jlu.rba.persistence.LoginContextCodec;
+import de.jlu.rba.persistence.StatRepository;
 import de.jlu.rba.userAgent.UserAgentAnalyzer;
 import de.jlu.rba.userAgent.UserAgentAnalyzerComponent;
+import jakarta.persistence.EntityManager;
 
 public class RbaAuthenticator implements Authenticator {
 
@@ -34,12 +41,18 @@ public class RbaAuthenticator implements Authenticator {
    private final RbaFeatureExtractor featureExtractor;
    private final UserAgentAnalyzerComponent userAgentComponent;
    private final GeoIpComponent geoIpComponent;
+   private final int maxHistoryRows;
+   private final TofuMode tofuMode;
+   private final int tofuThreshold;
 
    public RbaAuthenticator(RbaFeatureExtractor featureExtractor, UserAgentAnalyzerComponent userAgentComponent,
-         GeoIpComponent geoIpComponent) {
+         GeoIpComponent geoIpComponent, int maxHistoryRows, TofuMode tofuMode, int tofuThreshold) {
       this.featureExtractor = featureExtractor;
       this.userAgentComponent = userAgentComponent;
       this.geoIpComponent = geoIpComponent;
+      this.maxHistoryRows = maxHistoryRows;
+      this.tofuMode = tofuMode;
+      this.tofuThreshold = tofuThreshold;
    }
 
    @Override
@@ -56,13 +69,11 @@ public class RbaAuthenticator implements Authenticator {
       Instant now = Instant.now();
 
       ScoringGate gate = new ScoringGate();
-
       String normalizedIp = featureExtractor.normalizeIpAddress(rawIp);
       UserAgentFeatures userAgentFeatures = resolveUserAgent(rawUserAgent, gate);
 
       String countryCode = FeatureValues.UNRESOLVED;
       String asn = FeatureValues.UNRESOLVED;
-
       if (!geoIpComponent.isAvailable()) {
          gate.record(geoIpComponent.source(), "GeoIpComponent unavailable since startup.");
       } else if (!FeatureValues.UNRESOLVED.equals(normalizedIp)) {
@@ -89,8 +100,50 @@ public class RbaAuthenticator implements Authenticator {
       LoginContext loginContext = assemble(normalizedIp, rawUserAgent, userAgentFeatures.browser(),
             userAgentFeatures.os(), userAgentFeatures.deviceType(), countryCode, asn, realmId, userId, now);
 
-      logger.debugf("RBA-Audit -> realm=%s user=%s ctx=%s", realm.getName(), user.getUsername(), loginContext);
+      EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
+      StatRepository repository = new StatRepository(em, maxHistoryRows);
+      if (repository.window(realmId).isEmpty()) {
+         logger.warnf("No RBA statistics for realm %s yet: scoring impossible. Failing closed.", realmId);
+         context.failure(AuthenticationFlowError.INTERNAL_ERROR);
+         return;
+      }
+
+      long start = System.nanoTime();
+      UserHistory history = repository.loadUserHistory(realmId, userId);
+      if (history.isTruncated()) {
+         logger.debugf("RBA history truncated for realm=%s user=%s: scored on %d of %d logins.", realmId, userId, history.loadedRows(), history.totalLogins());
+      }
+      logger.debugf("RBA history load: user_total=%d in %d ms", history.totalLogins(),
+            (System.nanoTime() - start) / 1_000_000);
+
+      TofuMode mode = history.totalLogins() < tofuThreshold ? tofuMode : TofuMode.OFF;
+      markMode(context, mode);
+
+      if (mode == TofuMode.LOG_ONLY) {
+         markForHistory(context, loginContext);
+         context.success();
+         return;
+      }
+
+      // ScoringProfile profile = (mode == TofuMode.SIMPLE) ? simpleProfile :
+      // configuredProfile;
+      // double score = profile.engine().score(loginContext, history, repository);
+
+      markForHistory(context, loginContext);
+
+      // decide(context, score, profile.thresholds());
+
+      logger.debugf("RBA-Audit -> mode=%s user_total=%d ctx=%s", mode, history.totalLogins(), loginContext);
       context.success();
+   }
+
+   private void markForHistory(AuthenticationFlowContext context, LoginContext loginContext) {
+      context.getAuthenticationSession().setUserSessionNote(RbaEventListenerProvider.FEATURES_NOTE,
+            LoginContextCodec.encode(loginContext));
+   }
+
+   private void markMode(AuthenticationFlowContext context, TofuMode mode) {
+      context.getAuthenticationSession().setUserSessionNote(RbaEventListenerProvider.MODE_NOTE, mode.name());
    }
 
    static LoginContext assemble(String normalizedIp, String rawUserAgent, String browser, String os, String deviceType,
@@ -111,17 +164,17 @@ public class RbaAuthenticator implements Authenticator {
    private UserAgentFeatures resolveUserAgent(String rawUserAgent, ScoringGate gate) {
       if (!userAgentComponent.isAvailable()) {
          gate.record(userAgentComponent.source(), "UserAgentAnalyzer unavailable since startup.");
-         return null;
+         return UserAgentFeatures.unresolved();
       }
 
       try {
          UserAgentAnalyzer analyzer = userAgentComponent.getAnalyzer()
-               .orElseThrow(() -> new IllegalStateException("UserAgentAnalyzer component"));
+               .orElseThrow(() -> new IllegalStateException("UserAgentAnalyzer component unavailable."));
          return analyzer.analyze(rawUserAgent);
       } catch (Exception e) {
          logger.error("UserAgent analysis failure", e);
          gate.record(userAgentComponent.source(), "UserAgent analysis execution failed.");
-         return null;
+         return UserAgentFeatures.unresolved();
       }
    }
 

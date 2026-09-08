@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -65,7 +67,7 @@ class GeoIpFixtureTest {
    @Test
    void shouldResolveCountryFromCountryDatabase() throws Exception {
       try (GeoIpService service = openFixtures()) {
-         GeoIpComponent component = new GeoIpComponent(service, true);
+         GeoIpComponent component = new GeoIpComponent(service, null, null);
          assertTrue(component.isAvailable());
          assertEquals("GB", component.getCountryCode(InetAddress.getByName(COUNTRY_TEST_IP)));
       }
@@ -74,7 +76,7 @@ class GeoIpFixtureTest {
    @Test
    void shouldResolveAsnFromAsnDatabase() throws Exception {
       try (GeoIpService service = openFixtures()) {
-         GeoIpComponent component = new GeoIpComponent(service, true);
+         GeoIpComponent component = new GeoIpComponent(service, null, null);
          assertEquals(EXPECTED_ASN, component.getAsn(InetAddress.getByName(ASN_TEST_IP)));
       }
    }
@@ -82,7 +84,7 @@ class GeoIpFixtureTest {
    @Test
    void shouldReturnSentinelForAddressNotInAsnDatabase() throws Exception {
       try (GeoIpService service = openFixtures()) {
-         GeoIpComponent component = new GeoIpComponent(service, true);
+         GeoIpComponent component = new GeoIpComponent(service, null, null);
          assertEquals(FeatureValues.UNRESOLVED, component.getAsn(InetAddress.getByName(COUNTRY_TEST_IP)));
       }
    }
@@ -103,8 +105,10 @@ class GeoIpFixtureTest {
       Scope configScope = mock(Scope.class);
       when(configScope.get("country-db-path", "/opt/keycloak/data/geoip/GeoLite2-Country.mmdb"))
             .thenReturn(validCountryFile.getAbsolutePath());
+      when(configScope.getInt(anyString(), anyInt())).thenAnswer(inv -> inv.getArgument(1));
       when(configScope.get("asn-db-path", "/opt/keycloak/data/geoip/GeoLite2-ASN.mmdb"))
             .thenReturn(corruptAsnFile.getAbsolutePath());
+      when(configScope.getInt(anyString(), anyInt())).thenAnswer(inv -> inv.getArgument(1));
 
       RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
       try {

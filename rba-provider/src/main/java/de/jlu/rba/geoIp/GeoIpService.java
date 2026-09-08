@@ -34,8 +34,8 @@ public class GeoIpService implements AutoCloseable {
         DatabaseReader asnReader = null;
 
         try {
-            countryReader = new DatabaseReader.Builder(countryDbFile).fileMode(Reader.FileMode.MEMORY_MAPPED).build();
-            asnReader = new DatabaseReader.Builder(asnDbFile).fileMode(Reader.FileMode.MEMORY_MAPPED).build();
+            countryReader = new DatabaseReader.Builder(countryDbFile).fileMode(Reader.FileMode.MEMORY).build();
+            asnReader = new DatabaseReader.Builder(asnDbFile).fileMode(Reader.FileMode.MEMORY).build();
             GeoIpService service = new GeoIpService(countryReader, asnReader);
             countryReader = null;
             asnReader = null;

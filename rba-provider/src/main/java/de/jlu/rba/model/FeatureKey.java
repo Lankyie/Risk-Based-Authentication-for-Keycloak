@@ -5,19 +5,33 @@ public enum FeatureKey {
     IP_ASN("ip_asn"),
     IP_COUNTRY("ip_country"),
 
-    UA_STRING("ua_string"),
+    UA_STRING("ua_string", "ua_string_h"),
     UA_BROWSER("ua_browser"),
     UA_OS("ua_os"),
     UA_DEVICE_TYPE("ua_device_type");
 
     private final String key;
+    private final String aggregateColumn;
 
     FeatureKey(String key) {
+        this(key, key);
+    }
+
+    FeatureKey(String key, String aggregateColumn) {
         this.key = key;
+        this.aggregateColumn = aggregateColumn;
     }
 
     public String getKey() {
         return key;
+    }
+
+    public String getAggregateColumn() {
+        return aggregateColumn;
+    }
+
+    public String toAggregateValue (String rawValue) {
+        return this == UA_STRING ? ValueSurrogate.of(rawValue) : rawValue;
     }
 
     public static FeatureKey fromKey(String key) {

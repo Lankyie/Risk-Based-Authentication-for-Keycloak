@@ -1,25 +1,37 @@
 package de.jlu.rba.geoIp;
 
+import java.io.File;
 import java.io.IOException;
 import java.net.InetAddress;
 
+import org.jboss.logging.Logger;
+
 import com.maxmind.geoip2.exception.GeoIp2Exception;
 
-import de.jlu.rba.model.FeatureValues;
 import de.jlu.rba.model.RiskSource;
 import de.jlu.rba.model.RiskSourceComponent;
 
 public class GeoIpComponent implements RiskSourceComponent {
-    private final GeoIpService geoIpService;
-    private final boolean isAvailable;
 
-    public GeoIpComponent(GeoIpService geoIpService, boolean isAvailable) {
+    private static final Logger logger = Logger.getLogger(GeoIpComponent.class);
+
+    private final File countryFile;
+    private final File asnFile;
+
+    private volatile GeoIpService geoIpService;
+    private volatile long countryMtime;
+    private volatile long asnMtime;
+
+    public GeoIpComponent(GeoIpService geoIpService, File countryFile, File asnFile) {
         this.geoIpService = geoIpService;
-        this.isAvailable = isAvailable && geoIpService != null;
+        this.countryFile = countryFile;
+        this.asnFile = asnFile;
+        this.countryMtime = countryFile == null ? 0L : countryFile.lastModified();
+        this.asnMtime = asnFile == null ? 0L : asnFile.lastModified();
     }
 
     public boolean isAvailable() {
-        return isAvailable;
+        return geoIpService != null;
     }
 
     public RiskSource source() {
@@ -27,16 +39,47 @@ public class GeoIpComponent implements RiskSourceComponent {
     }
 
     public String getCountryCode(InetAddress ipAddress) throws IOException, GeoIp2Exception {
-        if (!isAvailable || geoIpService == null) {
-            throw new IllegalStateException("GeoIpComponent is unavailable.");
-        }
-        return geoIpService.getCountryCode(ipAddress);
+        return current().getCountryCode(ipAddress);
     }
 
     public String getAsn(InetAddress ipAddress) throws IOException, GeoIp2Exception {
-        if (!isAvailable || geoIpService == null) {
+        return current().getAsn(ipAddress);
+    }
+
+    public void reloadIfChanged() {
+        if (countryFile == null || asnFile == null) {
+            return;
+        }
+
+        long newCountryMtime = countryFile.lastModified();
+        long newAsnMtime = asnFile.lastModified();
+
+        if (newCountryMtime == countryMtime && newAsnMtime == asnMtime) {
+            return;
+        }
+
+        try {
+            geoIpService = GeoIpService.open(countryFile, asnFile);
+            countryMtime = newCountryMtime;
+            asnMtime = newAsnMtime;
+            logger.info("GeoIP databases reloaded.");
+        } catch (IOException | RuntimeException e) {
+            logger.error("GeoIP reload failed, keeping previous databases.", e);
+        }
+    }
+
+    public void close() {
+        GeoIpService service = geoIpService;
+        if (service != null) {
+            service.close();
+        }
+    }
+
+    private GeoIpService current() {
+        GeoIpService service = geoIpService;
+        if (service == null) {
             throw new IllegalStateException("GeoIpComponent is unavailable.");
         }
-        return geoIpService.getAsn(ipAddress);
+        return service;
     }
 }
