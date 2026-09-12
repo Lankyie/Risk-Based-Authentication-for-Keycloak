@@ -1,5 +1,8 @@
 package de.jlu.rba.events;
 
+import java.beans.FeatureDescriptor;
+
+import org.checkerframework.checker.units.qual.s;
 import org.jboss.logging.Logger;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.events.Event;
@@ -10,8 +13,10 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserSessionModel;
 
+import de.jlu.rba.model.FeatureValues;
 import de.jlu.rba.model.LoginContext;
 import de.jlu.rba.persistence.LoginContextCodec;
+import de.jlu.rba.persistence.LoginFailureWriter;
 import de.jlu.rba.persistence.LoginHistoryWriter;
 import jakarta.persistence.EntityManager;
 
@@ -30,6 +35,11 @@ public class RbaEventListenerProvider implements EventListenerProvider {
 
     @Override
     public void onEvent(Event event) {
+        if (event.getType() == EventType.LOGIN_ERROR) {
+            recordLoginFailure(event);
+            return;
+        }
+
         if (event.getType() != EventType.LOGIN || event.getSessionId() == null) {
             return;
         }
@@ -58,6 +68,39 @@ public class RbaEventListenerProvider implements EventListenerProvider {
         } catch (RuntimeException e) {
             logger.error("Failed to append RBA login history.", e);
         }
+    }
+
+    private void recordLoginFailure (Event event) {
+        String realmId = event.getRealmId();
+        String userId = event.getUserId();
+
+        if (realmId == null || realmId.isBlank() || userId == null || userId.isBlank()) {
+            logger.debugf("Skipping RBA login failure ithout realm/user identity.");
+            return;
+        }
+
+        String ipAddress = resolveClientIp();
+
+        try {
+            EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
+            new LoginFailureWriter(em).append(realmId, userId, event.getTime(), ipAddress);
+        } catch (RuntimeException e) {
+            logger.error("Failed to append RBA login failure.", e);
+        }
+    }
+
+    private String resolveClientIp() {
+        if (session.getContext() == null || session.getContext().getConnection() == null) {
+            return FeatureValues.UNRESOLVED;
+        }
+
+        String remoteAddr = session.getContext().getConnection().getRemoteAddr();
+
+        if (remoteAddr == null || remoteAddr.isBlank()) {
+            return FeatureValues.UNRESOLVED;
+        }
+
+        return remoteAddr;
     }
 
     @Override

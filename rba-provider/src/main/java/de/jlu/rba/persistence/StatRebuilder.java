@@ -1,5 +1,7 @@
 package de.jlu.rba.persistence;
 
+import java.time.Instant;
+
 import de.jlu.rba.model.FeatureValues;
 import de.jlu.rba.model.StatEdge;
 import jakarta.persistence.EntityManager;
@@ -10,11 +12,11 @@ public class StatRebuilder {
     private static final String WINDOW_PREDICATE = " AND h.TS >= :windowStart AND h.TS < :windowEnd";
 
     private final EntityManager em;
-    private final long windowStart;
-    private final long windowEnd;
+    private final Instant windowStart;
+    private final Instant windowEnd;
 
-    public StatRebuilder(EntityManager em, long windowStart, long windowEnd) {
-        if (windowStart >= windowEnd) {
+    public StatRebuilder(EntityManager em, Instant windowStart, Instant windowEnd) {
+        if (!(windowStart.isBefore(windowEnd))) {
             throw new IllegalArgumentException("WindowStart must not be after windowEnd.");
         }
         this.em = em;
@@ -108,8 +110,8 @@ public class StatRebuilder {
     }
 
     private Query bindWindow (Query query) {
-        query.setParameter("windowStart", windowStart);
-        query.setParameter("windowEnd", windowEnd);
+        query.setParameter("windowStart", windowStart.toEpochMilli());
+        query.setParameter("windowEnd", windowEnd.toEpochMilli());
         return query;
     }
 }

@@ -1,6 +1,7 @@
 package de.jlu.rba.persistence;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 
 import org.jboss.logging.Logger;
@@ -26,8 +27,11 @@ public class StatRebuildTask implements ScheduledTask {
 
     @Override
     public void run(KeycloakSession session) {
-        long windowEnd = Time.currentTimeMillis();
-        long windowStart = windowEnd - Duration.ofDays(lookbackDays).toMillis();
+        long windowEndMs = Time.currentTimeMillis();
+        long windowStartMs = windowEndMs - Duration.ofDays(lookbackDays).toMillis();
+        
+        Instant windowEnd = Instant.ofEpochMilli(windowEndMs);
+        Instant windowStart = Instant.ofEpochMilli(windowStartMs);
 
         List<String> realmIds = session.realms().getRealmsStream()
                 .map(RealmModel::getId)

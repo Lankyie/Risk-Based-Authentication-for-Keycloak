@@ -15,8 +15,8 @@ import de.jlu.rba.model.StatEdge;
 
 class StatRepositoryTest extends PersistenceTestBase {
 
-    private static final long WIDE_START = Instant.parse("2000-01-01T00:00:00Z").toEpochMilli();
-    private static final long WIDE_END = Instant.parse("2099-01-01T00:00:00Z").toEpochMilli();
+    private static final Instant WIDE_START = Instant.parse("2000-01-01T00:00:00Z");
+    private static final Instant WIDE_END = Instant.parse("2099-01-01T00:00:00Z");
     private static final int MAX_HISTORY_ROWS = 500_000;
 
     private StatRepository repository;

@@ -7,7 +7,7 @@ import org.keycloak.connections.jpa.entityprovider.JpaEntityProvider;
 public class RbaJpaEntityProvider implements JpaEntityProvider {
     @Override
     public List<Class<?>> getEntities() {
-        return List.of(RbaLoginHistoryEntity.class);
+        return List.of(RbaLoginHistoryEntity.class, RbaLoginFailureEntity.class);
     }
 
     @Override

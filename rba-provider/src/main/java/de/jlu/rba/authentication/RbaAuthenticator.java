@@ -6,6 +6,8 @@ import java.net.UnknownHostException;
 import java.time.Instant;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.jboss.logging.Logger;
 import org.keycloak.authentication.AuthenticationFlowContext;
@@ -38,6 +40,9 @@ public class RbaAuthenticator implements Authenticator {
 
    private static final Logger logger = Logger.getLogger(RbaAuthenticator.class);
 
+   private static final String HISTORY_WRITER_LISTENER = "rba-history-writer";
+   private static final Set<String> WARNED_REALMS = ConcurrentHashMap.newKeySet();
+
    private final RbaFeatureExtractor featureExtractor;
    private final UserAgentAnalyzerComponent userAgentComponent;
    private final GeoIpComponent geoIpComponent;
@@ -61,6 +66,8 @@ public class RbaAuthenticator implements Authenticator {
       KeycloakSession session = context.getSession();
       RealmModel realm = context.getRealm();
       UserModel user = context.getUser();
+
+      warnIfHistoryWriterMissing(realm);
 
       String rawIp = context.getConnection().getRemoteAddr();
       String rawUserAgent = featureExtractor.extractUserAgent(session);
@@ -111,7 +118,8 @@ public class RbaAuthenticator implements Authenticator {
       long start = System.nanoTime();
       UserHistory history = repository.loadUserHistory(realmId, userId);
       if (history.isTruncated()) {
-         logger.debugf("RBA history truncated for realm=%s user=%s: scored on %d of %d logins.", realmId, userId, history.loadedRows(), history.totalLogins());
+         logger.debugf("RBA history truncated for realm=%s user=%s: scored on %d of %d logins.", realmId, userId,
+               history.loadedRows(), history.totalLogins());
       }
       logger.debugf("RBA history load: user_total=%d in %d ms", history.totalLogins(),
             (System.nanoTime() - start) / 1_000_000);
@@ -159,6 +167,21 @@ public class RbaAuthenticator implements Authenticator {
       values.put(FeatureKey.UA_STRING, rawUserAgent);
 
       return new LoginContext(new FeatureValues(values), new EventMetadata(realmId, userId, now));
+   }
+
+   private void warnIfHistoryWriterMissing(RealmModel realm) {
+      String realmId = realm.getId();
+
+      if (WARNED_REALMS.contains(realmId)) {
+         return;
+      }
+
+      boolean configured = realm.getEventsListenersStream().anyMatch(HISTORY_WRITER_LISTENER::equals);
+      if (!configured && WARNED_REALMS.add(realmId)) {
+         logger.warnf(
+               "RBA histiry writer listener '%s' is not configured for realm %s. RBA login history will not be collected.",
+               HISTORY_WRITER_LISTENER, realmId);
+      }
    }
 
    private UserAgentFeatures resolveUserAgent(String rawUserAgent, ScoringGate gate) {

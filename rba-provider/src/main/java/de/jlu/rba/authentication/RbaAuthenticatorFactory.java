@@ -1,6 +1,7 @@
 package de.jlu.rba.authentication;
 
 import java.io.File;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
@@ -40,12 +41,15 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
     private static final String MAX_HISTORY_ROWS = "max-history-rows";
     private static final String TOFU_MODE = "tofu-mode";
     private static final String TOFU_THRESHOLD = "tofu-threshold";
+    private static final String GEOIP_RELOAD_TASK = "rba-geoip-reload";
+
     private static int maxHistoryRows;
     private static TofuMode tofuMode;
     private static int tofuThreshold;
 
-    private static final String GEOIP_RELOAD_TASK = "rba-geoip-reload";
+    private static final int DEFAULT_MAX_HISTORY_ROWS = 10_000;
     private static final int DEFAULT_GEOIP_RELOAD_INTERVAL_MINUTES = 15;
+    private static final int DEFAULT_TOFU_THRESHOLD = 12;
 
     private static long geoIpReloadIntervalMs;
 
@@ -67,8 +71,8 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
                     new UserAgentParserAdapter(new Parser()), new DeviceTypeResolver());
             userAgentComponent = new UserAgentAnalyzerComponent(analyzer, true);
             logger.info("UserAgentAnalyzer successfully initialized.");
-        } catch (Throwable t) {
-            logger.error("Failed to initialize UserAgentAnalyzer.", t);
+        } catch (RuntimeException e) {
+            logger.error("Failed to initialize UserAgentAnalyzer. User Agent Analysis will be disabled.", e);
             userAgentComponent = new UserAgentAnalyzerComponent(null, false);
         }
 
@@ -81,6 +85,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
 
         File countryFile = null;
         File asnFile = null;
+
         try {
             countryFile = new File(
                     config.get("country-db-path", "/opt/keycloak/data/geoip/GeoLite2-Country.mmdb"));
@@ -88,17 +93,22 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
 
             geoIpComponent = new GeoIpComponent(GeoIpService.open(countryFile, asnFile), countryFile, asnFile);
             logger.info("GeoIpService successfully initialized.");
-
-        } catch (Throwable t) {
-            logger.error("Failed to initialize GeoIpService.", t);
+        } catch (IOException e) {
+            logger.error("Failed to initialize GeoIpService. GeoIP lookup will be disabled.", e);
             geoIpComponent = new GeoIpComponent(null, countryFile, asnFile);
         }
 
-        Integer maxRows = config.getInt(MAX_HISTORY_ROWS, 500000);
-        maxHistoryRows = maxRows == null ? 500000 : maxRows;
+        int maxRows = config.getInt(MAX_HISTORY_ROWS,DEFAULT_MAX_HISTORY_ROWS);
+        if (maxRows <= 0) {
+            throw new IllegalStateException("RBA: max-history-rows must be positive, got " + maxRows);
+        }
+        maxHistoryRows = maxRows;
 
-        Integer threshold = config.getInt(TOFU_THRESHOLD, 12);
-        tofuThreshold = threshold == null ? 12 : threshold;
+        int threshold = config.getInt(TOFU_THRESHOLD, DEFAULT_TOFU_THRESHOLD);
+        if (threshold <= 0) {
+            throw new IllegalStateException("RBA: tofu-threshold must be positive, got " + threshold);
+        }
+        tofuThreshold = threshold;
 
         String mode = config.get(TOFU_MODE, TofuMode.OFF.name());
         tofuMode = TofuMode.OFF;
@@ -106,7 +116,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
             try {
                 tofuMode = TofuMode.valueOf(mode.trim().toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException e) {
-                logger.errorf("Unknown TOFU mode '%s', falling back to OFF.", mode);
+                logger.warnf("Unknown TOFU mode '%s', falling back to OFF.", mode);
             }
         }
     }

@@ -10,7 +10,7 @@ import de.jlu.rba.model.FeatureKey;
 import de.jlu.rba.model.FeatureValues;
 import de.jlu.rba.model.LoginContext;
 
-final class LoginContextFixtures {
+public final class LoginContextFixtures {
 
    static final String UNRESOLVED = FeatureValues.UNRESOLVED;
 
@@ -26,7 +26,7 @@ final class LoginContextFixtures {
    private LoginContextFixtures() {
    }
 
-   static Builder builder(String realmId, String userId) {
+   public static Builder builder(String realmId, String userId) {
       return new Builder(realmId, userId);
    }
 
@@ -40,11 +40,15 @@ final class LoginContextFixtures {
 
    static LoginContext allUnresolved(String realmId, String userId) {
       return builder(realmId, userId)
-            .ip(UNRESOLVED).userAgent(UNRESOLVED).browser(UNRESOLVED)
-            .os(UNRESOLVED).deviceType(UNRESOLVED).country(UNRESOLVED).asn(UNRESOLVED)
+            .ip(UNRESOLVED)
+            .userAgent(UNRESOLVED)
+            .browser(UNRESOLVED)
+            .os(UNRESOLVED)
+            .deviceType(UNRESOLVED)
+            .country(UNRESOLVED)
+            .asn(UNRESOLVED)
             .build();
    }
-
 
    static List<LoginContext> statFixtures() {
       return List.of(
@@ -60,12 +64,17 @@ final class LoginContextFixtures {
    private static LoginContext row(String realmId, String userId, String ip, String country,
          String asn, String userAgent, String browser, String os, String deviceType) {
       return builder(realmId, userId)
-            .ip(ip).country(country).asn(asn)
-            .userAgent(userAgent).browser(browser).os(os).deviceType(deviceType)
+            .ip(ip)
+            .country(country)
+            .asn(asn)
+            .userAgent(userAgent)
+            .browser(browser)
+            .os(os)
+            .deviceType(deviceType)
             .build();
    }
 
-   static final class Builder {
+   public static final class Builder {
 
       private final String realmId;
       private final String userId;
@@ -84,47 +93,47 @@ final class LoginContextFixtures {
          this.userId = userId;
       }
 
-      Builder ip(String value) {
+      public Builder ip(String value) {
          this.ip = value;
          return this;
       }
 
-      Builder userAgent(String value) {
+      public Builder userAgent(String value) {
          this.userAgent = value;
          return this;
       }
 
-      Builder browser(String value) {
+      public Builder browser(String value) {
          this.browser = value;
          return this;
       }
 
-      Builder os(String value) {
+      public Builder os(String value) {
          this.os = value;
          return this;
       }
 
-      Builder deviceType(String value) {
+      public Builder deviceType(String value) {
          this.deviceType = value;
          return this;
       }
 
-      Builder country(String value) {
+      public Builder country(String value) {
          this.country = value;
          return this;
       }
 
-      Builder asn(String value) {
+      public Builder asn(String value) {
          this.asn = value;
          return this;
       }
 
-      Builder timestamp(Instant value) {
+      public Builder timestamp(Instant value) {
          this.timestamp = value;
          return this;
       }
 
-      LoginContext build() {
+      public LoginContext build() {
          Map<FeatureKey, String> values = new EnumMap<>(FeatureKey.class);
          values.put(FeatureKey.IP_ADDRESS, ip);
          values.put(FeatureKey.IP_COUNTRY, country);
@@ -134,7 +143,9 @@ final class LoginContextFixtures {
          values.put(FeatureKey.UA_OS, os);
          values.put(FeatureKey.UA_DEVICE_TYPE, deviceType);
 
-         return new LoginContext(new FeatureValues(values), new EventMetadata(realmId, userId, timestamp));
+         return new LoginContext(
+               new FeatureValues(values),
+               new EventMetadata(realmId, userId, timestamp));
       }
    }
 }

@@ -18,8 +18,8 @@ class StatRebuildTest extends PersistenceTestBase {
 
         private static final String ROOT = StatEdge.ROOT;
         private static final Instant NOW = Instant.parse("2026-03-01T12:00:00Z");
-        private static final long WIDE_START = Instant.parse("2000-01-01T00:00:00Z").toEpochMilli();
-        private static final long WIDE_END = Instant.parse("2099-01-01T00:00:00Z").toEpochMilli();
+        private static final Instant WIDE_START = Instant.parse("2000-01-01T00:00:00Z");
+        private static final Instant WIDE_END = Instant.parse("2099-01-01T00:00:00Z");
 
         @BeforeEach
         void seedAndRebuild() {
@@ -143,8 +143,8 @@ class StatRebuildTest extends PersistenceTestBase {
 
         @Test
         void shouldPersistTheWindowUsedForTheRebuild() {
-                assertEquals(WIDE_START, globalValue("realm-a", "WINDOW_START"));
-                assertEquals(WIDE_END, globalValue("realm-a", "WINDOW_END"));
+                assertEquals(WIDE_START, globalInstant("realm-a", "WINDOW_START"));
+                assertEquals(WIDE_END, globalInstant("realm-a", "WINDOW_END"));
         }
 
         @Test
@@ -153,21 +153,12 @@ class StatRebuildTest extends PersistenceTestBase {
                 new StatRebuilder(em, daysAgo(30), daysAgo(0)).rebuild("realm-w");
                 em.clear();
 
-                assertEquals(daysAgo(30), globalValue("realm-w", "WINDOW_START"));
-                assertEquals(daysAgo(0), globalValue("realm-w", "WINDOW_END"));
+                assertEquals(daysAgo(30), globalInstant("realm-w", "WINDOW_START"));
+                assertEquals(daysAgo(0), globalInstant("realm-w", "WINDOW_END"));
         }
 
         @Test
-        void shouldCountOnlyUsersActiveInsideTheWindowForNumUsers() {
-                seedWindowRealm();
-                new StatRebuilder(em, daysAgo(30), daysAgo(0)).rebuild("realm-w");
-                em.clear();
-
-                assertEquals(2, globalValue("realm-w", "NUM_USERS"));
-        }
-
-        @Test
-        void shouldCountAllUsersRegardlessOfTheWindowForNumUsers() {
+        void shouldCountUsersInsideTheWindowForNumUsers() {
                 seedWindowRealm();
                 new StatRebuilder(em, daysAgo(30), daysAgo(0)).rebuild("realm-w");
                 em.clear();
@@ -209,7 +200,7 @@ class StatRebuildTest extends PersistenceTestBase {
                 assertEquals(1, globalRows("realm-w"));
                 assertEquals(0, globalValue("realm-w", "NUM_GLOBAL"));
                 assertEquals(0, globalValue("realm-w", "NUM_USERS"));
-                assertEquals(daysAgo(200), globalValue("realm-w", "WINDOW_START"));
+                assertEquals(daysAgo(200), globalInstant("realm-w", "WINDOW_START"));
         }
 
         @Test
@@ -239,8 +230,8 @@ class StatRebuildTest extends PersistenceTestBase {
                 em.flush();
         }
 
-        private static long daysAgo(int days) {
-                return NOW.minus(days, ChronoUnit.DAYS).toEpochMilli();
+        private static Instant daysAgo(int days) {
+                return NOW.minus(days, ChronoUnit.DAYS);
         }
 
         private long marginalCnt(String realmId, FeatureKey child, String childRawValue) {
@@ -306,6 +297,15 @@ class StatRebuildTest extends PersistenceTestBase {
                                 .setParameter("realmId", realmId)
                                 .getSingleResult();
                 return ((Number) result).longValue();
+        }
+
+        private Instant globalInstant(String realmId, String column) {
+                Object result = em.createNativeQuery(
+                                "SELECT " + column + " FROM RBA_STAT_GLOBAL"
+                                                + " WHERE REALM_ID = :realmId")
+                                .setParameter("realmId", realmId)
+                                .getSingleResult();
+                return Instant.ofEpochMilli(((Number) result).longValue());
         }
 
         private long globalRows(String realmId) {

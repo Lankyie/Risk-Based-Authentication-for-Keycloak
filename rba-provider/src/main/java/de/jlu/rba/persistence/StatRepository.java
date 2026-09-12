@@ -1,5 +1,6 @@
 package de.jlu.rba.persistence;
 
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
@@ -14,7 +15,7 @@ import jakarta.persistence.EntityManager;
 
 public class StatRepository {
 
-        public record StatWindow(long start, long end) {
+        public record StatWindow(Instant start, Instant end) {
         }
 
         private final EntityManager em;
@@ -122,7 +123,7 @@ public class StatRepository {
                                 .setParameter("realmId", realmId)
                                 .getResultList();
 
-                                window = rows.isEmpty() ? Optional.empty() : Optional.of(new StatWindow(toLong(rows.get(0)[0]), toLong(rows.get(0)[1])));
+                                window = rows.isEmpty() ? Optional.empty() : Optional.of(new StatWindow(Instant.ofEpochMilli(toLong(rows.get(0)[0])), Instant.ofEpochMilli(toLong(rows.get(0)[1]))));
                 }
                 return window;
         }
@@ -147,8 +148,8 @@ public class StatRepository {
                 List<Object[]> rows = em.createNativeQuery(sql)
                                 .setParameter("realmId", realmId)
                                 .setParameter("userId", userId)
-                                .setParameter("windowStart", statWindow.get().start())
-                                .setParameter("windowEnd", statWindow.get().end())
+                                .setParameter("windowStart", statWindow.get().start().toEpochMilli())
+                                .setParameter("windowEnd", statWindow.get().end().toEpochMilli())
                                 .setMaxResults(maxHistoryRows + 1)
                                 .getResultList();
 

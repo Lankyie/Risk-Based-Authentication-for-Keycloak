@@ -44,6 +44,23 @@
                 <constraints nullable="false"/>
             </column>
         </createTable>
+        <createTable tableName="RBA_LOGIN_FAILURE">
+            <column name="ID" type="VARCHAR(36)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="REALM_ID" type="VARCHAR(36)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="USER_ID" type="VARCHAR(36)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="TS" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="IP_ADDRESS" type="VARCHAR(45)" defaultValue="__unresolved__">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
     </changeSet>
 
     <changeSet id="rba-2-login-history-index" author="jlu">
@@ -54,6 +71,16 @@
         </createIndex>
 
         <createIndex tableName="RBA_LOGIN_HISTORY" indexName="IDX_RBA_HISTORY_REALM_TS">
+            <column name="REALM_ID"/>
+            <column name="TS"/>
+        </createIndex>
+
+        <createIndex tableName="RBA_LOGIN_FAILURE" indexName="IDX_RBA_FAILURE_USER">
+            <column name="REALM_ID"/>
+            <column name="USER_ID"/>
+            <column name="TS" descending="true"/>
+        </createIndex>
+        <createIndex tableName="RBA_LOGIN_FAILURE" indexName="IDX_RBA_FAILURE_TS">
             <column name="REALM_ID"/>
             <column name="TS"/>
         </createIndex>

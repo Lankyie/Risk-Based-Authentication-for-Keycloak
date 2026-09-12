@@ -19,8 +19,8 @@ class UserHistoryLoadTest extends PersistenceTestBase {
 
     private static final Instant NOW = Instant.parse("2026-03-01T12:00:00Z");
     private static final int MAX_HISTORY_ROWS = 500;
-    private static final long WIDE_START = Instant.parse("2000-01-01T00:00:00Z").toEpochMilli();
-    private static final long WIDE_END = Instant.parse("2099-01-01T00:00:00Z").toEpochMilli();
+    private static final Instant WIDE_START = Instant.parse("2000-01-01T00:00:00Z");
+    private static final Instant WIDE_END = Instant.parse("2099-01-01T00:00:00Z");
 
     @Test
     void buildsCounterMapsFromStoredRows() {
@@ -378,18 +378,18 @@ class UserHistoryLoadTest extends PersistenceTestBase {
     }
 
     private UserHistory history(String realmId, String userId, int maxRows,
-            long windowStart, long windowEnd) {
+            Instant windowStart, Instant windowEnd) {
         rebuild(realmId, windowStart, windowEnd);
         return new StatRepository(em, maxRows).loadUserHistory(realmId, userId);
     }
 
-    private void rebuild(String realmId, long windowStart, long windowEnd) {
+    private void rebuild(String realmId, Instant windowStart, Instant windowEnd) {
         new StatRebuilder(em, windowStart, windowEnd).rebuild(realmId);
         em.clear();
     }
 
-    private static long daysAgo(int days) {
-        return NOW.minus(days, ChronoUnit.DAYS).toEpochMilli();
+    private static Instant daysAgo(int days) {
+        return NOW.minus(days, ChronoUnit.DAYS);
     }
 
     private LoginContextFixtures.Builder login(String realmId, String userId) {
