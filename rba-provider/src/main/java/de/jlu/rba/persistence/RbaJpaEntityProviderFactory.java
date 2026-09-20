@@ -27,6 +27,8 @@ public class RbaJpaEntityProviderFactory implements JpaEntityProviderFactory {
     private static final int DEFAULT_RETENTION_MARGIN_DAYS = 1;
     private static final int DEFAULT_RETENTION_INTERVAL_MINUTES = 30 * 24 * 60;
 
+    private static final int MIN_REBUILD_INTERVAL_MINUTES = 3;
+
     private int lookbackDays;
     private long rebuildIntervalMs;
 
@@ -57,9 +59,12 @@ public class RbaJpaEntityProviderFactory implements JpaEntityProviderFactory {
         }
         rebuildIntervalMs = Duration.ofMinutes(rebuildIntervalMinutes).toMillis();
 
-        if (rebuildIntervalMs > Duration.ofDays(lookbackDays).toMillis() / 10) {
-            logger.warnf("RBA: rebuild interval (%d min) is large relative to the statistics "
-                    + "window (%d days); aggregates will be noticeably stale.", rebuildIntervalMinutes, lookbackDays);
+        long windowMs = Duration.ofDays(lookbackDays).toMillis();
+
+        if (rebuildIntervalMs > windowMs / 10) {
+            logger.warnf("RBA: rebuild interval (%d min) is large relative to the statistics window (%d days). Aggregates will be noticeably stale.", rebuildIntervalMinutes, lookbackDays);
+        } else if (rebuildIntervalMinutes < MIN_REBUILD_INTERVAL_MINUTES) {
+            logger.warnf("RBA: rebuild interval (%d min) is very small. Frequent rebuilds may cause database churn.", rebuildIntervalMinutes);
         }
 
         int defaultRetentionDays = calculateDefaultRetentionDays(lookbackDays, rebuildIntervalMs);
@@ -94,12 +99,12 @@ public class RbaJpaEntityProviderFactory implements JpaEntityProviderFactory {
         KeycloakModelUtils.runJobInTransaction(factory, session -> {
             TimerProvider timer = session.getProvider(TimerProvider.class);
             timer.schedule(
-                    new ClusterAwareScheduledTaskRunner(factory, new StatRebuildTask(lookbackDays), rebuildIntervalMs),
+                    new ClusterAwareScheduledTaskRunner(factory, new StatRebuildTask(lookbackDays, rebuildIntervalMs), rebuildIntervalMs),
                     rebuildIntervalMs, REBUILD_TASK_NAME);
         });
 
         Thread startup = new Thread(
-                new ClusterAwareScheduledTaskRunner(factory, new StatRebuildTask(lookbackDays), rebuildIntervalMs),
+                new ClusterAwareScheduledTaskRunner(factory, new StatRebuildTask(lookbackDays, rebuildIntervalMs), rebuildIntervalMs),
                 "rba-stat-rebuild-startup");
         startup.setDaemon(true);
         startup.start();

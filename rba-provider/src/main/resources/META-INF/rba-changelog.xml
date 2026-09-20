@@ -11,54 +11,54 @@
     <changeSet id="rba-1-login-history" author="jlu">
         <createTable tableName="RBA_LOGIN_HISTORY">
             <column name="ID" type="VARCHAR(36)">
-                <constraints primaryKey="true" nullable="false"/>
+                <constraints primaryKey="true" nullable="false" />
             </column>
             <column name="REALM_ID" type="VARCHAR(36)">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
             <column name="USER_ID" type="VARCHAR(36)">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
             <column name="TS" type="BIGINT">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
             <column name="IP_ADDRESS" type="VARCHAR(45)" defaultValue="__unresolved__">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
             <column name="IP_COUNTRY" type="VARCHAR(64)" defaultValue="__unresolved__">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
             <column name="IP_ASN" type="VARCHAR(32)" defaultValue="__unresolved__">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
             <column name="UA_STRING" type="VARCHAR(512)" defaultValue="__unresolved__">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
             <column name="UA_BROWSER" type="VARCHAR(64)" defaultValue="__unresolved__">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
             <column name="UA_OS" type="VARCHAR(64)" defaultValue="__unresolved__">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
             <column name="UA_DEVICE_TYPE" type="VARCHAR(32)" defaultValue="__unresolved__">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
         </createTable>
         <createTable tableName="RBA_LOGIN_FAILURE">
             <column name="ID" type="VARCHAR(36)">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
             <column name="REALM_ID" type="VARCHAR(36)">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
             <column name="USER_ID" type="VARCHAR(36)">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
             <column name="TS" type="BIGINT">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
             <column name="IP_ADDRESS" type="VARCHAR(45)" defaultValue="__unresolved__">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
         </createTable>
     </changeSet>
@@ -66,45 +66,45 @@
     <changeSet id="rba-2-login-history-index" author="jlu">
         <createIndex tableName="RBA_LOGIN_HISTORY" indexName="IDX_RBA_HISTORY_USER">
             <column name="REALM_ID" />
-            <column name="USER_ID"/>
-            <column name="TS" descending="true"/>
+            <column name="USER_ID" />
+            <column name="TS" descending="true" />
         </createIndex>
 
         <createIndex tableName="RBA_LOGIN_HISTORY" indexName="IDX_RBA_HISTORY_REALM_TS">
-            <column name="REALM_ID"/>
-            <column name="TS"/>
+            <column name="REALM_ID" />
+            <column name="TS" />
         </createIndex>
 
         <createIndex tableName="RBA_LOGIN_FAILURE" indexName="IDX_RBA_FAILURE_USER">
-            <column name="REALM_ID"/>
-            <column name="USER_ID"/>
-            <column name="TS" descending="true"/>
+            <column name="REALM_ID" />
+            <column name="USER_ID" />
+            <column name="TS" descending="true" />
         </createIndex>
         <createIndex tableName="RBA_LOGIN_FAILURE" indexName="IDX_RBA_FAILURE_TS">
-            <column name="REALM_ID"/>
-            <column name="TS"/>
+            <column name="REALM_ID" />
+            <column name="TS" />
         </createIndex>
     </changeSet>
 
     <changeSet id="rba-3-stat-parent" author="jlu">
         <createTable tableName="RBA_STAT_PARENT">
             <column name="REALM_ID" type="VARCHAR(36)">
-                <constraints primaryKey="true" nullable="false"/>
+                <constraints primaryKey="true" nullable="false" />
             </column>
             <column name="PARENT_FEATURE" type="VARCHAR(32)">
-                <constraints primaryKey="true" nullable="false"/>
+                <constraints primaryKey="true" nullable="false" />
             </column>
             <column name="PARENT_VALUE" type="VARCHAR(128)">
-                <constraints primaryKey="true" nullable="false"/>
+                <constraints primaryKey="true" nullable="false" />
             </column>
             <column name="CHILD_FEATURE" type="VARCHAR(32)">
-                <constraints primaryKey="true" nullable="false"/>
+                <constraints primaryKey="true" nullable="false" />
             </column>
             <column name="TOTAL_CNT" type="BIGINT" defaultValueNumeric="0">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
             <column name="DISTINCT_CHILD_CNT" type="BIGINT" defaultValueNumeric="0">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
         </createTable>
     </changeSet>
@@ -112,22 +112,22 @@
     <changeSet id="rba-4-stat-node" author="jlu">
         <createTable tableName="RBA_STAT_NODE">
             <column name="REALM_ID" type="VARCHAR(36)">
-                <constraints primaryKey="true" nullable="false"/>
+                <constraints primaryKey="true" nullable="false" />
             </column>
             <column name="PARENT_FEATURE" type="VARCHAR(32)">
-                <constraints primaryKey="true" nullable="false"/>
+                <constraints primaryKey="true" nullable="false" />
             </column>
             <column name="PARENT_VALUE" type="VARCHAR(64)">
-                <constraints primaryKey="true" nullable="false"/>
+                <constraints primaryKey="true" nullable="false" />
             </column>
             <column name="CHILD_FEATURE" type="VARCHAR(32)">
-                <constraints primaryKey="true" nullable="false"/>
+                <constraints primaryKey="true" nullable="false" />
             </column>
             <column name="CHILD_VALUE" type="VARCHAR(64)">
-                <constraints primaryKey="true" nullable="false"/>
+                <constraints primaryKey="true" nullable="false" />
             </column>
             <column name="CNT" type="BIGINT" defaultValueNumeric="0">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
         </createTable>
     </changeSet>
@@ -135,19 +135,19 @@
     <changeSet id="rba-5-stat-global" author="jlu">
         <createTable tableName="RBA_STAT_GLOBAL">
             <column name="REALM_ID" type="VARCHAR(36)">
-                <constraints primaryKey="true" nullable="false"/>
+                <constraints primaryKey="true" nullable="false" />
             </column>
             <column name="NUM_GLOBAL" type="BIGINT" defaultValueNumeric="0">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
             <column name="NUM_USERS" type="BIGINT" defaultValueNumeric="0">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
             <column name="WINDOW_START" type="BIGINT">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
             <column name="WINDOW_END" type="BIGINT">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
         </createTable>
     </changeSet>
@@ -155,18 +155,36 @@
     <changeSet id="rba-6-ua-string-surrogate" author="jlu">
         <addColumn tableName="RBA_LOGIN_HISTORY">
             <column name="UA_STRING_H" type="VARCHAR(64)" defaultValue="__unresolved__">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
         </addColumn>
     </changeSet>
 
     <changeSet id="rba-7-widen-value-columns" author="jlu">
-        <modifyDataType tableName="RBA_STAT_NODE" columnName="PARENT_VALUE" newDataType="VARCHAR(128)" />
-        <modifyDataType tableName="RBA_STAT_NODE" columnName="CHILD_VALUE" newDataType="VARCHAR(128)" />
-        <modifyDataType tableName="RBA_STAT_PARENT" columnName="PARENT_VALUE" newDataType="VARCHAR(128)" />
-        <addNotNullConstraint tableName="RBA_STAT_NODE" columnName="PARENT_VALUE" columnDataType="VARCHAR(128)" />
-        <addNotNullConstraint tableName="RBA_STAT_NODE" columnName="CHILD_VALUE" columnDataType="VARCHAR(128)" />
-        <addNotNullConstraint tableName="RBA_STAT_PARENT" columnName="PARENT_VALUE" columnDataType="VARCHAR(128)" />
+        <modifyDataType tableName="RBA_STAT_NODE" columnName="PARENT_VALUE"
+            newDataType="VARCHAR(128)" />
+        <modifyDataType tableName="RBA_STAT_NODE" columnName="CHILD_VALUE"
+            newDataType="VARCHAR(128)" />
+        <modifyDataType tableName="RBA_STAT_PARENT" columnName="PARENT_VALUE"
+            newDataType="VARCHAR(128)" />
+        <addNotNullConstraint tableName="RBA_STAT_NODE" columnName="PARENT_VALUE"
+            columnDataType="VARCHAR(128)" />
+        <addNotNullConstraint tableName="RBA_STAT_NODE" columnName="CHILD_VALUE"
+            columnDataType="VARCHAR(128)" />
+        <addNotNullConstraint tableName="RBA_STAT_PARENT" columnName="PARENT_VALUE"
+            columnDataType="VARCHAR(128)" />
+    </changeSet>
+
+    <changeSet id="rba-8-autovacuum-aggregate-tables" author="jlu">
+        <sql dbms="postgresql"> ALTER TABLE RBA_STAT_PARENT SET ( autovacuum_vacuum_cost_delay = 0,
+            autovacuum_vacuum_scale_factor = 0, autovacuum_vacuum_threshold = 1000,
+            autovacuum_analyze_scale_factor = 0, autovacuum_analyze_threshold = 1000); ALTER TABLE
+            RBA_STAT_NODE SET ( autovacuum_vacuum_cost_delay = 0, autovacuum_vacuum_scale_factor =
+            0, autovacuum_vacuum_threshold = 1000, autovacuum_analyze_scale_factor = 0,
+            autovacuum_analyze_threshold = 1000); ALTER TABLE RBA_STAT_GLOBAL SET (
+            autovacuum_vacuum_cost_delay = 0, autovacuum_vacuum_scale_factor = 0,
+            autovacuum_vacuum_threshold = 100, autovacuum_analyze_scale_factor = 0,
+            autovacuum_analyze_threshold = 100); </sql>
     </changeSet>
 
 </databaseChangeLog>

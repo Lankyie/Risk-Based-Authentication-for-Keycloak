@@ -264,8 +264,7 @@ class UserHistoryLoadTest extends PersistenceTestBase {
 
         assertEquals(1, history.totalLogins());
         for (FeatureKey key : FeatureKey.values()) {
-            assertEquals(0, history.countValueFrequencyInUserHistory(key, FeatureValues.UNRESOLVED),
-                    "sentinel counted for " + key);
+            assertEquals(0, history.countValueFrequencyInUserHistory(key, FeatureValues.UNRESOLVED));
         }
         assertEquals(1, history.conditionalUnseen(FeatureKey.IP_ADDRESS, FeatureValues.UNRESOLVED));
     }
@@ -337,7 +336,7 @@ class UserHistoryLoadTest extends PersistenceTestBase {
         long elapsedMs = (System.nanoTime() - start) / 1_000_000;
 
         assertEquals(500, history.totalLogins());
-        assertTrue(elapsedMs < 500, "history load took " + elapsedMs + " ms");
+        assertTrue(elapsedMs < 500);
     }
 
     @Test

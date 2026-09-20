@@ -6,7 +6,9 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import de.jlu.rba.model.FeatureKey;
 import de.jlu.rba.model.StatEdge;
@@ -23,7 +25,10 @@ public class StatRepository {
         private static final List<FeatureKey> KEYS = List.of(FeatureKey.values());
         private final int maxHistoryRows;
 
+        // This instance saves the state for exactly one realm. Do not iterate over realms or separate in loops.
         private Optional<StatWindow> window;
+        
+        private static final int FETCH_SIZE = 1_000;
 
         public StatRepository(EntityManager em, int maxHistoryRows) {
                 this.em = em;
@@ -114,16 +119,18 @@ public class StatRepository {
                 return toLong(result);
         }
 
-        public Optional<StatWindow> window (String realmId) {
+        public Optional<StatWindow> window(String realmId) {
                 if (window == null) {
                         @SuppressWarnings("unchecked")
                         List<Object[]> rows = em.createNativeQuery(
-                                "SELECT WINDOW_START, WINDOW_END FROM RBA_STAT_GLOBAL"
-                                + " WHERE REALM_ID = :realmId")
-                                .setParameter("realmId", realmId)
-                                .getResultList();
+                                        "SELECT WINDOW_START, WINDOW_END FROM RBA_STAT_GLOBAL"
+                                                        + " WHERE REALM_ID = :realmId")
+                                        .setParameter("realmId", realmId)
+                                        .getResultList();
 
-                                window = rows.isEmpty() ? Optional.empty() : Optional.of(new StatWindow(Instant.ofEpochMilli(toLong(rows.get(0)[0])), Instant.ofEpochMilli(toLong(rows.get(0)[1]))));
+                        window = rows.isEmpty() ? Optional.empty()
+                                        : Optional.of(new StatWindow(Instant.ofEpochMilli(toLong(rows.get(0)[0])),
+                                                        Instant.ofEpochMilli(toLong(rows.get(0)[1]))));
                 }
                 return window;
         }
@@ -144,34 +151,35 @@ public class StatRepository {
                                 + " WHERE h.REALM_ID = :realmId AND h.USER_ID = :userId AND h.TS >= :windowStart AND h.TS < :windowEnd"
                                 + " ORDER BY h.TS DESC";
 
-                @SuppressWarnings("unchecked")
-                List<Object[]> rows = em.createNativeQuery(sql)
+                UserHistory.Builder builder = new UserHistory.Builder();
+                AtomicLong rowCount = new AtomicLong(0);
+
+                try (Stream<?> stream = em.createNativeQuery(sql)
                                 .setParameter("realmId", realmId)
                                 .setParameter("userId", userId)
                                 .setParameter("windowStart", statWindow.get().start().toEpochMilli())
                                 .setParameter("windowEnd", statWindow.get().end().toEpochMilli())
                                 .setMaxResults(maxHistoryRows + 1)
-                                .getResultList();
+                                .setHint("org.hibernate.fetchSize", FETCH_SIZE)
+                                .getResultStream()) {
+                        stream.forEach(obj -> {
+                                long currentCount = rowCount.incrementAndGet();
 
-                boolean isTruncated = rows.size() > maxHistoryRows; 
-                if (isTruncated) {
-                        rows = rows.subList(0, maxHistoryRows);
+                                if (currentCount > maxHistoryRows) {
+                                        builder.setTruncated(true);
+                                        return;
+                                }
+
+                                Object[] row = (Object[]) obj;
+                                Map<FeatureKey, String> values = new EnumMap<>(FeatureKey.class);
+                                for (int i = 0; i < KEYS.size(); i++) {
+                                        values.put(KEYS.get(i), (String) row[i]);
+                                }
+                                builder.addRow(values);
+                        });
                 }
 
-                long totalLogins = rows.size();
-                UserHistory.Builder builder = new UserHistory.Builder();
-
-                if (isTruncated) {
-                        builder.setTruncated(true);
-                }
-
-                for (Object[] row : rows) {
-                        Map<FeatureKey, String> values = new EnumMap<>(FeatureKey.class);
-                        for (int i = 0; i < KEYS.size(); i++) {
-                                values.put(KEYS.get(i), (String) row[i]);
-                        }
-                        builder.addRow(values);
-                }
+                long totalLogins = Math.min(rowCount.get(), maxHistoryRows);
                 return builder.build(totalLogins);
         }
 
