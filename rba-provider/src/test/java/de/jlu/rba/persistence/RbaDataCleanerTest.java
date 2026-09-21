@@ -301,7 +301,7 @@ class RbaDataCleanerTest {
                 when(deleteQuery.executeUpdate())
                                 .thenReturn(1);
 
-                RbaModelEventListener listener = new RbaModelEventListener();
+                RbaModelEventListener listener = new RbaModelEventListener(1780, 86_400_000L, 1780, 43_200_000L);
 
                 listener.onEvent(event);
 

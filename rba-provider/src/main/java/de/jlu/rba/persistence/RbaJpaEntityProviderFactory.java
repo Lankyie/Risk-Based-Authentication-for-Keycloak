@@ -8,9 +8,6 @@ import org.keycloak.connections.jpa.entityprovider.JpaEntityProvider;
 import org.keycloak.connections.jpa.entityprovider.JpaEntityProviderFactory;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
-import org.keycloak.models.utils.KeycloakModelUtils;
-import org.keycloak.services.scheduled.ClusterAwareScheduledTaskRunner;
-import org.keycloak.timer.TimerProvider;
 
 import de.jlu.rba.events.RbaModelEventListener;
 
@@ -19,11 +16,9 @@ public class RbaJpaEntityProviderFactory implements JpaEntityProviderFactory {
     static final Logger logger = Logger.getLogger(RbaJpaEntityProviderFactory.class);
     static final String ID = "rba-entity-provider";
 
-    private static final String REBUILD_TASK_NAME = "rba-stat-rebuild";
     private static final int DEFAULT_LOOKBACK_DAYS = 1780;
     private static final int DEFAULT_REBUILD_INTERVAL_MINUTES = 24 * 60;
 
-    private static final String RETENTION_TASK_NAME = "rba-history-retention";
     private static final int DEFAULT_RETENTION_MARGIN_DAYS = 1;
     private static final int DEFAULT_RETENTION_INTERVAL_MINUTES = 30 * 24 * 60;
 
@@ -62,9 +57,12 @@ public class RbaJpaEntityProviderFactory implements JpaEntityProviderFactory {
         long windowMs = Duration.ofDays(lookbackDays).toMillis();
 
         if (rebuildIntervalMs > windowMs / 10) {
-            logger.warnf("RBA: rebuild interval (%d min) is large relative to the statistics window (%d days). Aggregates will be noticeably stale.", rebuildIntervalMinutes, lookbackDays);
+            logger.warnf(
+                    "RBA: rebuild interval (%d min) is large relative to the statistics window (%d days). Aggregates will be noticeably stale.",
+                    rebuildIntervalMinutes, lookbackDays);
         } else if (rebuildIntervalMinutes < MIN_REBUILD_INTERVAL_MINUTES) {
-            logger.warnf("RBA: rebuild interval (%d min) is very small. Frequent rebuilds may cause database churn.", rebuildIntervalMinutes);
+            logger.warnf("RBA: rebuild interval (%d min) is very small. Frequent rebuilds may cause database churn.",
+                    rebuildIntervalMinutes);
         }
 
         int defaultRetentionDays = calculateDefaultRetentionDays(lookbackDays, rebuildIntervalMs);
@@ -88,35 +86,14 @@ public class RbaJpaEntityProviderFactory implements JpaEntityProviderFactory {
                             + ") plus the rebuild interval (" + rebuildIntervalMinutes + " minutes).");
         }
 
-        logger.infof("RBA configutation: statistics window=%d days, rebuild every=%d minutes; retention=%d days, retention cleanup every=%d minutes.", lookbackDays, rebuildIntervalMinutes, retentionDays, retentionIntervalMinutes);
+        logger.infof(
+                "RBA configuration: statistics window=%d days, rebuild every=%d minutes; retention=%d days, retention cleanup every=%d minutes.",
+                lookbackDays, rebuildIntervalMinutes, retentionDays, retentionIntervalMinutes);
     }
 
     @Override
     public void postInit(KeycloakSessionFactory factory) {
-
-        factory.register(new RbaModelEventListener());
-
-        KeycloakModelUtils.runJobInTransaction(factory, session -> {
-            TimerProvider timer = session.getProvider(TimerProvider.class);
-            timer.schedule(
-                    new ClusterAwareScheduledTaskRunner(factory, new StatRebuildTask(lookbackDays, rebuildIntervalMs), rebuildIntervalMs),
-                    rebuildIntervalMs, REBUILD_TASK_NAME);
-        });
-
-        Thread startup = new Thread(
-                new ClusterAwareScheduledTaskRunner(factory, new StatRebuildTask(lookbackDays, rebuildIntervalMs), rebuildIntervalMs),
-                "rba-stat-rebuild-startup");
-        startup.setDaemon(true);
-        startup.start();
-
-        KeycloakModelUtils.runJobInTransaction(factory, session -> {
-            TimerProvider timer = session.getProvider(TimerProvider.class);
-            timer.schedule(new ClusterAwareScheduledTaskRunner(factory, new HistoryRetentionTask(retentionDays),
-                    retentionIntervalMs), retentionIntervalMs, RETENTION_TASK_NAME);
-        });
-        Thread retentionStartup = new Thread (new ClusterAwareScheduledTaskRunner(factory, new HistoryRetentionTask(retentionDays), retentionIntervalMs), "rba-history-retention-startup");
-        retentionStartup.setDaemon(true);
-        retentionStartup.start();
+        factory.register(new RbaModelEventListener(lookbackDays, rebuildIntervalMs, retentionDays, retentionIntervalMs));
     }
 
     @Override
