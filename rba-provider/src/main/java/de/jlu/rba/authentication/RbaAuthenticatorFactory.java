@@ -52,6 +52,8 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
     private static final int DEFAULT_MAX_HISTORY_ROWS = 10_000;
     private static final int DEFAULT_GEOIP_RELOAD_INTERVAL_MINUTES = 15;
     private static final int DEFAULT_TOFU_THRESHOLD = 12;
+    private static final int RTT_MAX_PLAUSIBLE_MS = 2000;
+    public static final int RTT_ROUNDS = 5;
 
     private static long geoIpReloadIntervalMs;
 
@@ -78,6 +80,9 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
             logger.error("Failed to initialize UserAgentAnalyzer. User Agent Analysis will be disabled.", e);
             userAgentComponent = new UserAgentAnalyzerComponent(null, false);
         }
+
+        rttMeasurementProvider = new RttMeasurementProvider(RTT_MAX_PLAUSIBLE_MS, RTT_ROUNDS);
+        logger.infof("RttMeasurement initialized with %d ms at most per round.", RTT_MAX_PLAUSIBLE_MS);
 
         int geoIpReloadIntervalMinutes = config.getInt("geoip-interval-minutes", DEFAULT_GEOIP_RELOAD_INTERVAL_MINUTES);
         if (geoIpReloadIntervalMinutes <= 0) {
