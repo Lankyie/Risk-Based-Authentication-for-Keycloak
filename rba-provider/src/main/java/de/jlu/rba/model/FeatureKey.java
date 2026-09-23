@@ -8,7 +8,8 @@ public enum FeatureKey {
     UA_STRING("ua_string", "ua_string_h"),
     UA_BROWSER("ua_browser"),
     UA_OS("ua_os"),
-    UA_DEVICE_TYPE("ua_device_type");
+    UA_DEVICE_TYPE("ua_device_type"),
+    RTT_BUCKET("rtt_bucket");
 
     private final String key;
     private final String aggregateColumn;

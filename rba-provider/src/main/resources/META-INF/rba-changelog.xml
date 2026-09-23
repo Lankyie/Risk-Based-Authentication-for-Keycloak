@@ -43,6 +43,12 @@
             <column name="UA_DEVICE_TYPE" type="VARCHAR(32)" defaultValue="__unresolved__">
                 <constraints nullable="false" />
             </column>
+            <column name="RTT_RAW" type="VARCHAR(32)" defaultValue="__unresolved__">
+                <constraints nullable="false"/>
+            </column>
+            <column name="RTT_BUCKET" type="VARCHAR(32)" defaultValue="__unresolved__">
+                <constraints nullable="false"/>
+            </column>
         </createTable>
         <createTable tableName="RBA_LOGIN_FAILURE">
             <column name="ID" type="VARCHAR(36)">

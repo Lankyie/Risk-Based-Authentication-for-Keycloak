@@ -13,15 +13,18 @@ import org.junit.jupiter.api.Test;
 class FeatureValuesTest {
 
     private Map<FeatureKey, String> createValidMap() {
-        Map<FeatureKey, String> map = new EnumMap<>(FeatureKey.class);
-        map.put(FeatureKey.IP_ADDRESS, "192.168.1.1");
-        map.put(FeatureKey.IP_ASN, "AS13335");
-        map.put(FeatureKey.IP_COUNTRY, "DE");
-        map.put(FeatureKey.UA_STRING, "Mozilla/5.0");
-        map.put(FeatureKey.UA_BROWSER, "Chrome");
-        map.put(FeatureKey.UA_OS, "Linux");
-        map.put(FeatureKey.UA_DEVICE_TYPE, "Desktop");
-        return map;
+        Map<FeatureKey, String> values = new EnumMap<>(FeatureKey.class);
+
+        values.put(FeatureKey.IP_ADDRESS, "192.168.1.1");
+        values.put(FeatureKey.IP_COUNTRY, "DE");
+        values.put(FeatureKey.IP_ASN, "AS123");
+        values.put(FeatureKey.UA_STRING, "Mozilla/5.0");
+        values.put(FeatureKey.UA_BROWSER, "Firefox");
+        values.put(FeatureKey.UA_OS, "Linux");
+        values.put(FeatureKey.UA_DEVICE_TYPE, "Desktop");
+        values.put(FeatureKey.RTT_BUCKET, FeatureValues.UNRESOLVED);
+
+        return values;
     }
 
     @Test
@@ -35,25 +38,21 @@ class FeatureValuesTest {
         map.remove(FeatureKey.IP_COUNTRY);
 
         IllegalArgumentException ex = assertThrows(
-            IllegalArgumentException.class, 
-            () -> new FeatureValues(map)
-        );
+                IllegalArgumentException.class,
+                () -> new FeatureValues(map));
         assertTrue(
-            ex.getMessage().contains("Missing FeatureKey: IP_COUNTRY"),
-            "Actual message was: " + ex.getMessage()
-        );
+                ex.getMessage().contains("Missing FeatureKey: IP_COUNTRY"),
+                "Actual message was: " + ex.getMessage());
     }
 
     @Test
     void shouldThrowExceptionWhenMapIsEmpty() {
         IllegalArgumentException ex = assertThrows(
-            IllegalArgumentException.class, 
-            () -> new FeatureValues(Map.of())
-        );
+                IllegalArgumentException.class,
+                () -> new FeatureValues(Map.of()));
         assertTrue(
-            ex.getMessage().contains("Missing FeatureKey: IP_ADDRESS"),
-            "Actual message was: " + ex.getMessage()
-        );
+                ex.getMessage().contains("Missing FeatureKey: IP_ADDRESS"),
+                "Actual message was: " + ex.getMessage());
     }
 
     @Test
@@ -62,13 +61,11 @@ class FeatureValuesTest {
         map.put(FeatureKey.IP_ASN, null);
 
         IllegalArgumentException ex = assertThrows(
-            IllegalArgumentException.class, 
-            () -> new FeatureValues(map)
-        );
+                IllegalArgumentException.class,
+                () -> new FeatureValues(map));
         assertTrue(
-            ex.getMessage().contains("Value for Key IP_ASN can not be null"),
-            "Actual message was: " + ex.getMessage()
-        );
+                ex.getMessage().contains("Value for Key IP_ASN can not be null"),
+                "Actual message was: " + ex.getMessage());
     }
 
     @Test
@@ -86,12 +83,8 @@ class FeatureValuesTest {
         FeatureValues featureValues = new FeatureValues(createValidMap());
         Map<FeatureKey, String> exportedMap = featureValues.values();
 
-        assertThrows(UnsupportedOperationException.class, () -> 
-            exportedMap.put(FeatureKey.IP_ADDRESS, "10.0.0.1")
-        );
-        assertThrows(UnsupportedOperationException.class, () -> 
-            exportedMap.remove(FeatureKey.IP_ADDRESS)
-        );
+        assertThrows(UnsupportedOperationException.class, () -> exportedMap.put(FeatureKey.IP_ADDRESS, "10.0.0.1"));
+        assertThrows(UnsupportedOperationException.class, () -> exportedMap.remove(FeatureKey.IP_ADDRESS));
     }
 
     @Test

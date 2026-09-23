@@ -100,6 +100,8 @@ class RbaEventListenerProviderTest {
         assertEquals("asn-1", entity.getIpAsn());
         assertEquals("ua-1", entity.getUaString());
         assertEquals(TS.toEpochMilli(), entity.getTimestamp());
+        assertEquals("42", entity.getRttRaw());
+        assertEquals("25", entity.getRttBucket());
     }
 
     @Test
@@ -175,6 +177,7 @@ class RbaEventListenerProviderTest {
                 LoginContextFixtures
                         .builder("attacker-realm", "attacker-user")
                         .ip("ip-evil")
+                        .rtt("42", "25")
                         .timestamp(TS)
                         .build());
 
@@ -488,6 +491,7 @@ class RbaEventListenerProviderTest {
                         .country(country)
                         .asn(asn)
                         .userAgent(userAgent)
+                        .rtt("42", "25")
                         .timestamp(TS)
                         .build());
     }

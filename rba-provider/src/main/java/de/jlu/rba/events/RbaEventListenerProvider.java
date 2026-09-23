@@ -75,7 +75,7 @@ public class RbaEventListenerProvider implements EventListenerProvider {
         String userId = event.getUserId();
 
         if (realmId == null || realmId.isBlank() || userId == null || userId.isBlank()) {
-            logger.debugf("Skipping RBA login failure ithout realm/user identity.");
+            logger.debugf("Skipping RBA login failure without realm/user identity.");
             return;
         }
 

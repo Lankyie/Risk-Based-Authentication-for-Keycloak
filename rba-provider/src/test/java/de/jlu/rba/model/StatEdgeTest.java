@@ -19,59 +19,92 @@ class StatEdgeTest {
     @Test
     void everyFeatureKeyHasExactlyOneMarginalEdge() {
         Set<FeatureKey> seen = EnumSet.noneOf(FeatureKey.class);
+
         for (StatEdge edge : StatEdge.values()) {
             if (edge.isMarginal()) {
-                assertTrue(seen.add(edge.child()), "duplicate marginal edge for " + edge.child());
+                assertTrue(
+                        seen.add(edge.child()),
+                        "duplicate marginal edge for "
+                                + edge.child());
             }
         }
-        assertEquals(EnumSet.allOf(FeatureKey.class), seen);
+
+        assertEquals(
+                EnumSet.allOf(FeatureKey.class),
+                seen);
     }
 
     @Test
     void conditionalEdgesFormAStarNotAChain() {
         Set<FeatureKey> parents = EnumSet.noneOf(FeatureKey.class);
+
         for (StatEdge edge : StatEdge.values()) {
             if (!edge.isMarginal()) {
                 parents.add(edge.parent());
             }
         }
-        assertEquals(EnumSet.of(FeatureKey.IP_ADDRESS, FeatureKey.UA_STRING), parents);
+
+        assertEquals(
+                EnumSet.of(
+                        FeatureKey.IP_ADDRESS,
+                        FeatureKey.UA_STRING),
+                parents);
     }
 
     @Test
     void noParentIsAlsoAChildOfAConditionalEdge() {
         Set<FeatureKey> parents = EnumSet.noneOf(FeatureKey.class);
         Set<FeatureKey> children = EnumSet.noneOf(FeatureKey.class);
+
         for (StatEdge edge : StatEdge.values()) {
             if (!edge.isMarginal()) {
                 parents.add(edge.parent());
                 children.add(edge.child());
             }
         }
+
         for (FeatureKey parent : parents) {
-            assertFalse(children.contains(parent), parent + " is both parent and child");
+            assertFalse(
+                    children.contains(parent),
+                    parent + " is both parent and child");
         }
     }
 
     @Test
     void ipHasTwoChildEdgesAndUaHasThree() {
         Map<FeatureKey, Integer> counts = new EnumMap<>(FeatureKey.class);
+
         for (StatEdge edge : StatEdge.values()) {
             if (!edge.isMarginal()) {
-                counts.merge(edge.parent(), 1, Integer::sum);
+                counts.merge(
+                        edge.parent(),
+                        1,
+                        Integer::sum);
             }
         }
-        assertEquals(2, counts.get(FeatureKey.IP_ADDRESS));
-        assertEquals(3, counts.get(FeatureKey.UA_STRING));
+
+        assertEquals(
+                2,
+                counts.get(FeatureKey.IP_ADDRESS));
+        assertEquals(
+                3,
+                counts.get(FeatureKey.UA_STRING));
     }
 
     @Test
     void parentChildPairsAreUnique() {
         Set<String> pairs = new HashSet<>();
+
         for (StatEdge edge : StatEdge.values()) {
-            String pair = (edge.isMarginal() ? StatEdge.ROOT : edge.parent().name())
-                    + "->" + edge.child().name();
-            assertTrue(pairs.add(pair), "duplicate edge: " + pair);
+            String pair = (edge.isMarginal()
+                    ? StatEdge.ROOT
+                    : edge.parent().name())
+                    + "->"
+                    + edge.child().name();
+
+            assertTrue(
+                    pairs.add(pair),
+                    "duplicate edge: " + pair);
         }
     }
 
@@ -79,7 +112,10 @@ class StatEdgeTest {
     void noEdgePointsToItsOwnParent() {
         for (StatEdge edge : StatEdge.values()) {
             if (!edge.isMarginal()) {
-                assertNotEquals(edge.parent(), edge.child(), edge + " is a self edge");
+                assertNotEquals(
+                        edge.parent(),
+                        edge.child(),
+                        edge + " is a self edge");
             }
         }
     }
@@ -97,7 +133,9 @@ class StatEdgeTest {
     void marginalDiscriminatorIsTheRootSentinel() {
         for (StatEdge edge : StatEdge.values()) {
             if (edge.isMarginal()) {
-                assertEquals(StatEdge.ROOT, edge.parentDiscriminator());
+                assertEquals(
+                        StatEdge.ROOT,
+                        edge.parentDiscriminator());
             }
         }
     }
@@ -106,7 +144,9 @@ class StatEdgeTest {
     void conditionalDiscriminatorIsTheParentKey() {
         for (StatEdge edge : StatEdge.values()) {
             if (!edge.isMarginal()) {
-                assertEquals(edge.parent().getKey(), edge.parentDiscriminator());
+                assertEquals(
+                        edge.parent().getKey(),
+                        edge.parentDiscriminator());
             }
         }
     }
@@ -114,26 +154,35 @@ class StatEdgeTest {
     @Test
     void rootSentinelIsNotAValidFeatureKey() {
         for (FeatureKey key : FeatureKey.values()) {
-            assertNotEquals(StatEdge.ROOT, key.getKey());
+            assertNotEquals(
+                    StatEdge.ROOT,
+                    key.getKey());
         }
     }
 
     @Test
     void rootSentinelDiffersFromTheUnresolvedSentinel() {
-        assertNotEquals(StatEdge.ROOT, FeatureValues.UNRESOLVED);
+        assertNotEquals(
+                StatEdge.ROOT,
+                FeatureValues.UNRESOLVED);
     }
 
     @Test
     void rootSentinelIsNotEmpty() {
-        assertFalse(StatEdge.ROOT.isEmpty(), "empty root breaks Oracle primary keys");
+        assertFalse(
+                StatEdge.ROOT.isEmpty(),
+                "empty root breaks Oracle primary keys");
     }
 
     @Test
     void parentValueReturnsRootForMarginalEdges() {
         FeatureValues features = features("ip-1", "ua-1");
+
         for (StatEdge edge : StatEdge.values()) {
             if (edge.isMarginal()) {
-                assertEquals(StatEdge.ROOT, edge.parentValue(features));
+                assertEquals(
+                        StatEdge.ROOT,
+                        edge.parentValue(features));
             }
         }
     }
@@ -142,20 +191,36 @@ class StatEdgeTest {
     void parentValueUsesSurrogateForUserAgentParent() {
         FeatureValues features = features("ip-1", "ua-1");
 
-        assertEquals(ValueSurrogate.of("ua-1"), StatEdge.OS_GIVEN_UA.parentValue(features));
-        assertEquals("ip-1", StatEdge.COUNTRY_GIVEN_IP.parentValue(features));
+        assertEquals(
+                ValueSurrogate.of("ua-1"),
+                StatEdge.OS_GIVEN_UA.parentValue(features));
+
+        assertEquals(
+                "ip-1",
+                StatEdge.COUNTRY_GIVEN_IP.parentValue(features));
     }
 
     @Test
     void parentValuePassesSentinelThrough() {
-        FeatureValues features = features(FeatureValues.UNRESOLVED, FeatureValues.UNRESOLVED);
+        FeatureValues features = features(
+                FeatureValues.UNRESOLVED,
+                FeatureValues.UNRESOLVED);
 
-        assertEquals(FeatureValues.UNRESOLVED, StatEdge.COUNTRY_GIVEN_IP.parentValue(features));
-        assertEquals(FeatureValues.UNRESOLVED, StatEdge.OS_GIVEN_UA.parentValue(features));
+        assertEquals(
+                FeatureValues.UNRESOLVED,
+                StatEdge.COUNTRY_GIVEN_IP.parentValue(features));
+
+        assertEquals(
+                FeatureValues.UNRESOLVED,
+                StatEdge.OS_GIVEN_UA.parentValue(features));
     }
 
-    private static FeatureValues features(String ip, String userAgent) {
+    private static FeatureValues features(
+            String ip,
+            String userAgent) {
+
         Map<FeatureKey, String> values = new EnumMap<>(FeatureKey.class);
+
         values.put(FeatureKey.IP_ADDRESS, ip);
         values.put(FeatureKey.IP_COUNTRY, "DE");
         values.put(FeatureKey.IP_ASN, "asn-1");
@@ -163,6 +228,10 @@ class StatEdgeTest {
         values.put(FeatureKey.UA_BROWSER, "Firefox");
         values.put(FeatureKey.UA_OS, "Linux");
         values.put(FeatureKey.UA_DEVICE_TYPE, "Desktop");
+        values.put(
+                FeatureKey.RTT_BUCKET,
+                FeatureValues.UNRESOLVED);
+
         return new FeatureValues(values);
     }
 }

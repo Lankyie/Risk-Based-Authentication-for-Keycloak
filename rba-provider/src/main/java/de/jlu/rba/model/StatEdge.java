@@ -10,6 +10,7 @@ public enum StatEdge {
     UA_BROWSER_MARGINAL(null, FeatureKey.UA_BROWSER),
     UA_OS_MARGINAL(null, FeatureKey.UA_OS),
     UA_DEVICE_TYPE_MARGINAL(null, FeatureKey.UA_DEVICE_TYPE),
+    RTT_BUCKET_MARGINAL(null, FeatureKey.RTT_BUCKET),
 
     COUNTRY_GIVEN_IP(FeatureKey.IP_ADDRESS, FeatureKey.IP_COUNTRY),
     ASN_GIVEN_IP(FeatureKey.IP_ADDRESS, FeatureKey.IP_ASN),

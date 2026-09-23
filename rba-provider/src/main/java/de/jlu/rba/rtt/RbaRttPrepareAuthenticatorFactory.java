@@ -14,6 +14,9 @@ import org.keycloak.provider.ProviderConfigProperty;
 public class RbaRttPrepareAuthenticatorFactory implements AuthenticatorFactory {
 
     public static final String PROVIDER_ID = "rba-rtt-prepare";
+    public static final String RTT_ENABLED = "rtt-enabled";
+
+    private boolean rttEnabled;
 
     static final Requirement[] requirementChoices = {
             Requirement.REQUIRED,
@@ -22,7 +25,7 @@ public class RbaRttPrepareAuthenticatorFactory implements AuthenticatorFactory {
 
     @Override
     public Authenticator create(KeycloakSession session) {
-        return new RbaRttPrepareAuthenticator(session);
+        return new RbaRttPrepareAuthenticator(session, rttEnabled);
     }
 
     @Override
@@ -32,6 +35,7 @@ public class RbaRttPrepareAuthenticatorFactory implements AuthenticatorFactory {
 
     @Override
     public void init(Scope config) {
+        rttEnabled = config.getBoolean(RTT_ENABLED, false);
     }
 
     @Override

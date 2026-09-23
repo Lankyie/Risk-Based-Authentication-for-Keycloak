@@ -12,15 +12,16 @@ import org.keycloak.Config.Scope;
 import org.keycloak.authentication.Authenticator;
 import org.keycloak.authentication.AuthenticatorFactory;
 import org.keycloak.models.AuthenticationExecutionModel.Requirement;
-import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
+import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.provider.ProviderConfigProperty;
 import org.keycloak.timer.TimerProvider;
 
 import de.jlu.rba.geoIp.GeoIpComponent;
 import de.jlu.rba.geoIp.GeoIpService;
 import de.jlu.rba.model.TofuMode;
+import de.jlu.rba.rtt.RttMeasurementProvider;
 import de.jlu.rba.userAgent.DeviceTypeResolver;
 import de.jlu.rba.userAgent.UserAgentAnalyzer;
 import de.jlu.rba.userAgent.UserAgentAnalyzerComponent;
@@ -46,6 +47,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
     private static int maxHistoryRows;
     private static TofuMode tofuMode;
     private static int tofuThreshold;
+    private static RttMeasurementProvider rttMeasurementProvider;
 
     private static final int DEFAULT_MAX_HISTORY_ROWS = 10_000;
     private static final int DEFAULT_GEOIP_RELOAD_INTERVAL_MINUTES = 15;
@@ -55,7 +57,8 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
 
     @Override
     public Authenticator create(KeycloakSession session) {
-        return new RbaAuthenticator(FEATURE_EXTRACTOR, userAgentComponent, geoIpComponent, maxHistoryRows, tofuMode,
+        return new RbaAuthenticator(FEATURE_EXTRACTOR, userAgentComponent, geoIpComponent, rttMeasurementProvider,
+                maxHistoryRows, tofuMode,
                 tofuThreshold);
     }
 
@@ -98,7 +101,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
             geoIpComponent = new GeoIpComponent(null, countryFile, asnFile);
         }
 
-        int maxRows = config.getInt(MAX_HISTORY_ROWS,DEFAULT_MAX_HISTORY_ROWS);
+        int maxRows = config.getInt(MAX_HISTORY_ROWS, DEFAULT_MAX_HISTORY_ROWS);
         if (maxRows <= 0) {
             throw new IllegalStateException("RBA: max-history-rows must be positive, got " + maxRows);
         }

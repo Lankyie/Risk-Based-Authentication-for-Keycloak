@@ -1,5 +1,6 @@
 package de.jlu.rba.persistence;
 
+import de.jlu.rba.model.FeatureValues;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -46,6 +47,28 @@ public class RbaLoginHistoryEntity {
 
     @Column(name = "UA_STRING_H", nullable = false, length = 64)
     private String uaStringSurrogate;
+
+    @Column(name = "RTT_RAW", nullable = false, length = 32)
+    private String rttRaw = FeatureValues.UNRESOLVED;
+
+    @Column(name = "RTT_BUCKET", nullable = false, length = 32)
+    private String rttBucket = FeatureValues.UNRESOLVED;
+
+    public String getRttRaw() {
+        return rttRaw;
+    }
+
+    public void setRttRaw(String rttRaw) {
+        this.rttRaw = rttRaw;
+    }
+
+    public String getRttBucket() {
+        return rttBucket;
+    }
+
+    public void setRttBucket(String rttBucket) {
+        this.rttBucket = rttBucket;
+    }
 
     public RbaLoginHistoryEntity() {
     }

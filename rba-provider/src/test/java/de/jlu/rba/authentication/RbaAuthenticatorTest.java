@@ -11,45 +11,59 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.keycloak.models.RealmModel;
 
+import de.jlu.rba.geoIp.GeoIpComponent;
+import de.jlu.rba.model.TofuMode;
+import de.jlu.rba.rtt.RttMeasurementProvider;
+import de.jlu.rba.userAgent.UserAgentAnalyzerComponent;
+
 class RbaAuthenticatorTest {
 
     @AfterEach
     void clearWarnedRealms() throws Exception {
-        var field = RbaAuthenticator.class.getDeclaredField("WARNED_REALMS");
+        var field = RbaAuthenticator.class
+                .getDeclaredField("WARNED_REALMS");
         field.setAccessible(true);
 
         @SuppressWarnings("unchecked")
         var warnedRealms = (java.util.Set<String>) field.get(null);
+
         warnedRealms.clear();
     }
 
     @Test
     void doesNotWarnWhenHistoryWriterListenerIsConfigured() {
         RealmModel realm = mock(RealmModel.class);
+
         when(realm.getId()).thenReturn("realm-1");
         when(realm.getEventsListenersStream())
-                .thenReturn(Stream.of("rba-history-writer", "jboss-logging"));
+                .thenReturn(Stream.of(
+                        "rba-history-writer",
+                        "jboss-logging"));
 
         RbaAuthenticator authenticator = authenticator();
 
-        assertDoesNotThrow(() -> invokeListenerCheck(authenticator, realm));
+        assertDoesNotThrow(
+                () -> invokeListenerCheck(authenticator, realm));
     }
 
     @Test
     void warnsWhenHistoryWriterListenerIsMissing() {
         RealmModel realm = mock(RealmModel.class);
+
         when(realm.getId()).thenReturn("realm-1");
         when(realm.getEventsListenersStream())
                 .thenReturn(Stream.of("jboss-logging"));
 
         RbaAuthenticator authenticator = authenticator();
 
-        assertDoesNotThrow(() -> invokeListenerCheck(authenticator, realm));
+        assertDoesNotThrow(
+                () -> invokeListenerCheck(authenticator, realm));
     }
 
     @Test
     void warnsOnlyOncePerRealm() {
         RealmModel realm = mock(RealmModel.class);
+
         when(realm.getId()).thenReturn("realm-1");
         when(realm.getEventsListenersStream())
                 .thenReturn(Stream.of("jboss-logging"));
@@ -69,7 +83,10 @@ class RbaAuthenticatorTest {
 
         try {
             var method = RbaAuthenticator.class
-                    .getDeclaredMethod("warnIfHistoryWriterMissing", RealmModel.class);
+                    .getDeclaredMethod(
+                            "warnIfHistoryWriterMissing",
+                            RealmModel.class);
+
             method.setAccessible(true);
             method.invoke(authenticator, realm);
         } catch (ReflectiveOperationException e) {
@@ -80,10 +97,11 @@ class RbaAuthenticatorTest {
     private static RbaAuthenticator authenticator() {
         return new RbaAuthenticator(
                 mock(RbaFeatureExtractor.class),
-                mock(de.jlu.rba.userAgent.UserAgentAnalyzerComponent.class),
-                mock(de.jlu.rba.geoIp.GeoIpComponent.class),
+                mock(UserAgentAnalyzerComponent.class),
+                mock(GeoIpComponent.class),
+                mock(RttMeasurementProvider.class),
                 100,
-                de.jlu.rba.model.TofuMode.LOG_ONLY,
+                TofuMode.LOG_ONLY,
                 10);
     }
 }

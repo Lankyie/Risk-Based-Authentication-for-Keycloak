@@ -12,14 +12,21 @@ import org.keycloak.theme.Theme;
 public class RbaRttPrepareAuthenticator implements Authenticator {
 
     private static final Logger logger = Logger.getLogger(RbaRttPrepareAuthenticator.class);
-    private final KeycloakSession session;
 
-    public RbaRttPrepareAuthenticator(KeycloakSession session) {
+    private final KeycloakSession session;
+    private final boolean rttEnabled;
+
+    public RbaRttPrepareAuthenticator(KeycloakSession session, boolean rttEnabled) {
         this.session = session;
+        this.rttEnabled = rttEnabled;
     }
 
     @Override
     public void authenticate(AuthenticationFlowContext context) {
+        if (!rttEnabled) {
+            context.success();
+            return;
+        }
 
         try {
             String loginTheme = session.theme().getTheme(Theme.Type.LOGIN).getName();

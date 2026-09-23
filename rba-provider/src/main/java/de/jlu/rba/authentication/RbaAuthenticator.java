@@ -26,12 +26,14 @@ import de.jlu.rba.model.EventMetadata;
 import de.jlu.rba.model.FeatureKey;
 import de.jlu.rba.model.FeatureValues;
 import de.jlu.rba.model.LoginContext;
+import de.jlu.rba.model.RttMeasurement;
 import de.jlu.rba.model.ScoringGate;
 import de.jlu.rba.model.TofuMode;
 import de.jlu.rba.model.UserAgentFeatures;
 import de.jlu.rba.model.UserHistory;
 import de.jlu.rba.persistence.LoginContextCodec;
 import de.jlu.rba.persistence.StatRepository;
+import de.jlu.rba.rtt.RttMeasurementProvider;
 import de.jlu.rba.userAgent.UserAgentAnalyzer;
 import de.jlu.rba.userAgent.UserAgentAnalyzerComponent;
 import jakarta.persistence.EntityManager;
@@ -49,12 +51,15 @@ public class RbaAuthenticator implements Authenticator {
    private final int maxHistoryRows;
    private final TofuMode tofuMode;
    private final int tofuThreshold;
+   private final RttMeasurementProvider rttMeasurementProvider;
 
    public RbaAuthenticator(RbaFeatureExtractor featureExtractor, UserAgentAnalyzerComponent userAgentComponent,
-         GeoIpComponent geoIpComponent, int maxHistoryRows, TofuMode tofuMode, int tofuThreshold) {
+         GeoIpComponent geoIpComponent, RttMeasurementProvider rttMeasurementProvider, int maxHistoryRows,
+         TofuMode tofuMode, int tofuThreshold) {
       this.featureExtractor = featureExtractor;
       this.userAgentComponent = userAgentComponent;
       this.geoIpComponent = geoIpComponent;
+      this.rttMeasurementProvider = rttMeasurementProvider;
       this.maxHistoryRows = maxHistoryRows;
       this.tofuMode = tofuMode;
       this.tofuThreshold = tofuThreshold;
@@ -104,14 +109,18 @@ public class RbaAuthenticator implements Authenticator {
          return;
       }
 
+      RttMeasurement rttMeasurement = rttMeasurementProvider.measure(context);
+
       LoginContext loginContext = assemble(normalizedIp, rawUserAgent, userAgentFeatures.browser(),
-            userAgentFeatures.os(), userAgentFeatures.deviceType(), countryCode, asn, realmId, userId, now);
+            userAgentFeatures.os(), userAgentFeatures.deviceType(), countryCode, asn, realmId, userId, now,
+            rttMeasurement);
 
       EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
       StatRepository repository = new StatRepository(em, maxHistoryRows);
       if (repository.window(realmId).isEmpty()) {
-         logger.warnf("No RBA statistics for realm %s yet: scoring impossible. Failing closed.", realmId);
-         context.failure(AuthenticationFlowError.INTERNAL_ERROR);
+         logger.debugf("RBA statistics is empty for realm %s, history will be written without scoring.", realmId);
+         markForHistory(context, loginContext);
+         context.success();
          return;
       }
 
@@ -155,7 +164,7 @@ public class RbaAuthenticator implements Authenticator {
    }
 
    static LoginContext assemble(String normalizedIp, String rawUserAgent, String browser, String os, String deviceType,
-         String countryCode, String asn, String realmId, String userId, Instant now) {
+         String countryCode, String asn, String realmId, String userId, Instant now, RttMeasurement rttMeasurement) {
 
       Map<FeatureKey, String> values = new EnumMap<>(FeatureKey.class);
       values.put(FeatureKey.IP_COUNTRY, countryCode);
@@ -165,8 +174,9 @@ public class RbaAuthenticator implements Authenticator {
       values.put(FeatureKey.UA_OS, os);
       values.put(FeatureKey.IP_ADDRESS, normalizedIp);
       values.put(FeatureKey.UA_STRING, rawUserAgent);
+      values.put(FeatureKey.RTT_BUCKET, rttMeasurement.bucket());
 
-      return new LoginContext(new FeatureValues(values), new EventMetadata(realmId, userId, now));
+      return new LoginContext(new FeatureValues(values), new EventMetadata(realmId, userId, now, rttMeasurement.raw()));
    }
 
    private void warnIfHistoryWriterMissing(RealmModel realm) {

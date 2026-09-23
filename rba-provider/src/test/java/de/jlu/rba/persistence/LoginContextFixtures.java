@@ -34,11 +34,20 @@ public final class LoginContextFixtures {
       return builder(realmId, userId).build();
    }
 
-   static LoginContext loginAt(String realmId, String userId, Instant timestamp) {
-      return builder(realmId, userId).timestamp(timestamp).build();
+   static LoginContext loginAt(
+         String realmId,
+         String userId,
+         Instant timestamp) {
+
+      return builder(realmId, userId)
+            .timestamp(timestamp)
+            .build();
    }
 
-   static LoginContext allUnresolved(String realmId, String userId) {
+   static LoginContext allUnresolved(
+         String realmId,
+         String userId) {
+
       return builder(realmId, userId)
             .ip(UNRESOLVED)
             .userAgent(UNRESOLVED)
@@ -47,22 +56,111 @@ public final class LoginContextFixtures {
             .deviceType(UNRESOLVED)
             .country(UNRESOLVED)
             .asn(UNRESOLVED)
+            .rtt(UNRESOLVED, UNRESOLVED)
             .build();
    }
 
    static List<LoginContext> statFixtures() {
       return List.of(
-            row("realm-a", "user-1", IP_1, "DE", "asn-1", UA_1, "Firefox", "Windows", "Desktop"),
-            row("realm-a", "user-1", IP_1, "DE", "asn-1", UA_1, "Firefox", "Windows", "Desktop"),
-            row("realm-a", "user-2", IP_2, "DE", "asn-2", UA_1, "Firefox", "Windows", "Desktop"),
-            row("realm-a", "user-2", IP_1, "AT", "asn-1", UA_2, "Chrome", "Linux", "Desktop"),
-            row("realm-a", "user-3", IP_3, UNRESOLVED, "asn-1", UA_2, "Safari", "macOS", "Desktop"),
-            row("realm-a", "user-3", UNRESOLVED, "DE", "asn-2", UA_3, "Safari", "macOS", "Mobile"),
-            row("realm-b", "user-1", IP_1, "DE", "asn-1", UA_1, "Firefox", "Windows", "Desktop"));
+            row(
+                  "realm-a",
+                  "user-1",
+                  IP_1,
+                  "DE",
+                  "asn-1",
+                  UA_1,
+                  "Firefox",
+                  "Windows",
+                  "Desktop",
+                  "42",
+                  "25"),
+            row(
+                  "realm-a",
+                  "user-1",
+                  IP_1,
+                  "DE",
+                  "asn-1",
+                  UA_1,
+                  "Firefox",
+                  "Windows",
+                  "Desktop",
+                  "38",
+                  "25"),
+            row(
+                  "realm-a",
+                  "user-2",
+                  IP_2,
+                  "DE",
+                  "asn-2",
+                  UA_1,
+                  "Firefox",
+                  "Windows",
+                  "Desktop",
+                  "75",
+                  "50"),
+            row(
+                  "realm-a",
+                  "user-2",
+                  IP_1,
+                  "AT",
+                  "asn-1",
+                  UA_2,
+                  "Chrome",
+                  "Linux",
+                  "Desktop",
+                  "125",
+                  "100"),
+            row(
+                  "realm-a",
+                  "user-3",
+                  IP_3,
+                  UNRESOLVED,
+                  "asn-1",
+                  UA_2,
+                  "Safari",
+                  "macOS",
+                  "Desktop",
+                  UNRESOLVED,
+                  UNRESOLVED),
+            row(
+                  "realm-a",
+                  "user-3",
+                  UNRESOLVED,
+                  "DE",
+                  "asn-2",
+                  UA_3,
+                  "Safari",
+                  "macOS",
+                  "Mobile",
+                  "450",
+                  "400"),
+            row(
+                  "realm-b",
+                  "user-1",
+                  IP_1,
+                  "DE",
+                  "asn-1",
+                  UA_1,
+                  "Firefox",
+                  "Windows",
+                  "Desktop",
+                  "900",
+                  "800"));
    }
 
-   private static LoginContext row(String realmId, String userId, String ip, String country,
-         String asn, String userAgent, String browser, String os, String deviceType) {
+   private static LoginContext row(
+         String realmId,
+         String userId,
+         String ip,
+         String country,
+         String asn,
+         String userAgent,
+         String browser,
+         String os,
+         String deviceType,
+         String rttRaw,
+         String rttBucket) {
+
       return builder(realmId, userId)
             .ip(ip)
             .country(country)
@@ -71,6 +169,7 @@ public final class LoginContextFixtures {
             .browser(browser)
             .os(os)
             .deviceType(deviceType)
+            .rtt(rttRaw, rttBucket)
             .build();
    }
 
@@ -86,6 +185,8 @@ public final class LoginContextFixtures {
       private String deviceType = "Desktop";
       private String country = "GB";
       private String asn = "asn-1";
+      private String rttRaw = UNRESOLVED;
+      private String rttBucket = UNRESOLVED;
       private Instant timestamp = DEFAULT_TS;
 
       private Builder(String realmId, String userId) {
@@ -128,6 +229,12 @@ public final class LoginContextFixtures {
          return this;
       }
 
+      public Builder rtt(String raw, String bucket) {
+         this.rttRaw = raw;
+         this.rttBucket = bucket;
+         return this;
+      }
+
       public Builder timestamp(Instant value) {
          this.timestamp = value;
          return this;
@@ -135,6 +242,7 @@ public final class LoginContextFixtures {
 
       public LoginContext build() {
          Map<FeatureKey, String> values = new EnumMap<>(FeatureKey.class);
+
          values.put(FeatureKey.IP_ADDRESS, ip);
          values.put(FeatureKey.IP_COUNTRY, country);
          values.put(FeatureKey.IP_ASN, asn);
@@ -142,10 +250,15 @@ public final class LoginContextFixtures {
          values.put(FeatureKey.UA_BROWSER, browser);
          values.put(FeatureKey.UA_OS, os);
          values.put(FeatureKey.UA_DEVICE_TYPE, deviceType);
+         values.put(FeatureKey.RTT_BUCKET, rttBucket);
 
          return new LoginContext(
                new FeatureValues(values),
-               new EventMetadata(realmId, userId, timestamp));
+               new EventMetadata(
+                     realmId,
+                     userId,
+                     timestamp,
+                     rttRaw));
       }
    }
 }

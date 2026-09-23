@@ -26,6 +26,9 @@ public class LoginHistoryMapper {
         entity.setUaBrowser(features.getValue(FeatureKey.UA_BROWSER));
         entity.setUaOs(features.getValue(FeatureKey.UA_OS));
         entity.setUaDeviceType(features.getValue(FeatureKey.UA_DEVICE_TYPE));
+        
+        entity.setRttRaw(loginContext.metadata().rttRaw());
+        entity.setRttBucket(features.getValue(FeatureKey.RTT_BUCKET));
 
         return entity;
     }

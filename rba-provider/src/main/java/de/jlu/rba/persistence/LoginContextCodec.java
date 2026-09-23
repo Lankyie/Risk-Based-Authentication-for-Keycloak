@@ -25,6 +25,7 @@ public final class LoginContextCodec {
     public static String encode(LoginContext loginContext) {
         StringBuilder sb = new StringBuilder();
         sb.append(loginContext.metadata().timestamp().toEpochMilli());
+        sb.append(SEPERATOR).append(encodeValue(loginContext.metadata().rttRaw()));
         for (FeatureKey key : FeatureKey.values()) {
             sb.append(SEPERATOR).append(encodeValue(loginContext.features().getValue(key)));
         }
@@ -36,20 +37,21 @@ public final class LoginContextCodec {
         String[] parts = encoded.split(SEPERATOR_REGEX, -1);
         FeatureKey[] keys = FeatureKey.values();
     
-        if (parts.length != keys.length + 1) {
+        if (parts.length != (keys.length + 2)) {
             throw new IllegalArgumentException(
                 "Malformed login context note: expected " + (keys.length + 1)
                 + " parts, got " + parts.length);
         }
 
         Instant timestamp = Instant.ofEpochMilli(Long.parseLong(parts[0]));
+        String rttRaw = decodeValue(parts[1]);
 
         Map<FeatureKey, String> values = new EnumMap<>(FeatureKey.class);
         for (int i = 0; i < keys.length; i++) {
-            values.put(keys[i], decodeValue(parts[i + 1]));
+            values.put(keys[i], decodeValue(parts[i + 2]));
         }
 
-        return new LoginContext(new FeatureValues(values), new EventMetadata(realmId, userId, timestamp));
+        return new LoginContext(new FeatureValues(values), new EventMetadata(realmId, userId, timestamp, rttRaw));
     }
 
     private static String encodeValue (String value) {
