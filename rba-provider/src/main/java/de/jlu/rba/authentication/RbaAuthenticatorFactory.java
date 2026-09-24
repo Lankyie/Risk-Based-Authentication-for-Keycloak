@@ -20,6 +20,7 @@ import org.keycloak.timer.TimerProvider;
 
 import de.jlu.rba.geoIp.GeoIpComponent;
 import de.jlu.rba.geoIp.GeoIpService;
+import de.jlu.rba.model.ScoringModel;
 import de.jlu.rba.model.TofuMode;
 import de.jlu.rba.rtt.RttMeasurementProvider;
 import de.jlu.rba.userAgent.DeviceTypeResolver;
@@ -43,23 +44,33 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
     private static final String TOFU_MODE = "tofu-mode";
     private static final String TOFU_THRESHOLD = "tofu-threshold";
     private static final String GEOIP_RELOAD_TASK = "rba-geoip-reload";
+    private static final String RISK_THRESHOLD_MFA = "risk-threshold-mfa";
+    private static final String RISK_THRESHOLD_REJECT_LOGINS = "risk-threshold-reject-logins";
+    private static final String RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED = "risk-threshold-reject-logins-activated";
 
     private static int maxHistoryRows;
     private static TofuMode tofuMode;
     private static int tofuThreshold;
     private static RttMeasurementProvider rttMeasurementProvider;
+    private static double riskThresholdMfa;
+    private static double riskThresholdRejectLogins;
+    private static boolean riskThresholdRejectLoginsActivated;
+    private static ScoringModel scoringModel;
 
     private static final int DEFAULT_MAX_HISTORY_ROWS = 10_000;
     private static final int DEFAULT_GEOIP_RELOAD_INTERVAL_MINUTES = 15;
     private static final int DEFAULT_TOFU_THRESHOLD = 12;
+    private static final double DEFAULT_RISK_THRESHOLD_MFA = 0.5;
+    private static final double DEFAULT_RISK_THRESHOLD_REJECT_LOGINS = 0.8;
+    private static final boolean DEFAULT_RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED = true;
     private static final int RTT_MAX_PLAUSIBLE_MS = 2000;
-    public static final int RTT_ROUNDS = 5;
+    private static final int RTT_ROUNDS = 5;
 
     private static long geoIpReloadIntervalMs;
 
     @Override
     public Authenticator create(KeycloakSession session) {
-        return new RbaAuthenticator(FEATURE_EXTRACTOR, userAgentComponent, geoIpComponent, rttMeasurementProvider,
+        return new RbaAuthenticator(FEATURE_EXTRACTOR, userAgentComponent, geoIpComponent, rttMeasurementProvider, scoringModel,
                 maxHistoryRows, tofuMode,
                 tofuThreshold);
     }
@@ -125,6 +136,45 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
                 tofuMode = TofuMode.valueOf(mode.trim().toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException e) {
                 logger.warnf("Unknown TOFU mode '%s', falling back to OFF.", mode);
+            }
+        }
+
+        riskThresholdRejectLoginsActivated = config.getBoolean(RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED,
+                DEFAULT_RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED);
+
+        String riskThresholdMfaRaw = config.get(RISK_THRESHOLD_MFA, String.valueOf(DEFAULT_RISK_THRESHOLD_MFA));
+        try {
+            riskThresholdMfa = Double.parseDouble(riskThresholdMfaRaw.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalStateException(
+                    "RBA: risk-threshold-mfa must be a valid number between 0.10 and 0.99, got " + riskThresholdMfaRaw,
+                    e);
+        }
+
+        if (riskThresholdMfa < 0.10 || riskThresholdMfa > 0.99) {
+            throw new IllegalStateException(
+                    "RBA: risk-threshold-mfa mfa must be between 0.10 and 0.99, got " + riskThresholdMfa);
+        }
+
+        if (riskThresholdRejectLoginsActivated) {
+            String riskThresholdRejectLoginsRaw = config.get(RISK_THRESHOLD_REJECT_LOGINS,
+                    String.valueOf(DEFAULT_RISK_THRESHOLD_REJECT_LOGINS));
+            try {
+                riskThresholdRejectLogins = Double.parseDouble(riskThresholdRejectLoginsRaw.trim());
+            } catch (NumberFormatException e) {
+                throw new IllegalStateException(
+                        "RBA: risk-threshold-reject-logins must be a valid number between 0.10 and 0.99, got "
+                                + riskThresholdRejectLoginsRaw,
+                        e);
+            }
+
+            if (riskThresholdRejectLogins < 0.10 || riskThresholdRejectLogins > 0.99) {
+                throw new IllegalStateException("RBA: risk-threshold-reject-logins must be between 0.10 and 0.99, got  "
+                        + riskThresholdRejectLogins);
+            }
+
+            if (riskThresholdRejectLogins <= riskThresholdMfa) {
+                throw new IllegalStateException("RBA: risk-threshold-reject-logins must be greater than risk-threshold-mfa, got " + riskThresholdRejectLogins + " <= " + riskThresholdMfa);
             }
         }
     }

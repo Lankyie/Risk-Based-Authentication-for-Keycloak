@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -100,34 +101,67 @@ class GeoIpFixtureTest {
    @Test
    void shouldFailClosedWhenFactoryStartsWithCorruptedDatabase() throws Exception {
       File validCountryFile = loadResourceToFile("GeoLite2-Country-Test.mmdb");
+
       File corruptAsnFile = corruptedDatabaseFile();
 
       Scope configScope = mock(Scope.class);
-      when(configScope.get("country-db-path", "/opt/keycloak/data/geoip/GeoLite2-Country.mmdb"))
+
+      when(configScope.get(
+            "country-db-path",
+            "/opt/keycloak/data/geoip/GeoLite2-Country.mmdb"))
             .thenReturn(validCountryFile.getAbsolutePath());
-      when(configScope.getInt(anyString(), anyInt())).thenAnswer(inv -> inv.getArgument(1));
-      when(configScope.get("asn-db-path", "/opt/keycloak/data/geoip/GeoLite2-ASN.mmdb"))
+
+      when(configScope.get(
+            "asn-db-path",
+            "/opt/keycloak/data/geoip/GeoLite2-ASN.mmdb"))
             .thenReturn(corruptAsnFile.getAbsolutePath());
-      when(configScope.getInt(anyString(), anyInt())).thenAnswer(inv -> inv.getArgument(1));
+
+      when(configScope.get(eq("risk-threshold-mfa"), anyString())).thenReturn("0.5");
+      when(configScope.get(eq("risk-threshold-reject-logins"), anyString())).thenReturn("0.8");
+
+      when(configScope.get("risk-threshold-reject-logins-activated"))
+            .thenReturn("true");
+
+      when(configScope.getInt(anyString(), anyInt()))
+            .thenAnswer(inv -> inv.getArgument(1));
 
       RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
+
       try {
          factory.init(configScope);
+
          Authenticator authenticator = factory.create(mock(KeycloakSession.class));
 
          HttpHeaders httpHeaders = mock(HttpHeaders.class);
-         when(httpHeaders.getRequestHeader("User-Agent")).thenReturn(List.of("Mozilla/5.0"));
 
-         AuthenticationFlowContext context = mock(AuthenticationFlowContext.class, RETURNS_DEEP_STUBS);
-         when(context.getConnection().getRemoteAddr()).thenReturn(COUNTRY_TEST_IP);
-         when(context.getSession().getContext().getRequestHeaders()).thenReturn(httpHeaders);
-         when(context.getRealm().getId()).thenReturn("realm-1");
-         when(context.getUser().getId()).thenReturn("user-123");
+         when(httpHeaders.getRequestHeader("User-Agent"))
+               .thenReturn(List.of("Mozilla/5.0"));
+
+         AuthenticationFlowContext context = mock(
+               AuthenticationFlowContext.class,
+               RETURNS_DEEP_STUBS);
+
+         when(context.getConnection().getRemoteAddr())
+               .thenReturn(COUNTRY_TEST_IP);
+
+         when(context.getSession()
+               .getContext()
+               .getRequestHeaders())
+               .thenReturn(httpHeaders);
+
+         when(context.getRealm().getId())
+               .thenReturn("realm-1");
+
+         when(context.getUser().getId())
+               .thenReturn("user-123");
 
          authenticator.authenticate(context);
 
-         verify(context).failure(AuthenticationFlowError.INTERNAL_ERROR);
-         verify(context, never()).success();
+         verify(context)
+               .failure(AuthenticationFlowError.INTERNAL_ERROR);
+
+         verify(context, never())
+               .success();
       } finally {
          factory.close();
       }

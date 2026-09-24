@@ -26,8 +26,10 @@ import de.jlu.rba.model.EventMetadata;
 import de.jlu.rba.model.FeatureKey;
 import de.jlu.rba.model.FeatureValues;
 import de.jlu.rba.model.LoginContext;
+import de.jlu.rba.model.RiskScore;
 import de.jlu.rba.model.RttMeasurement;
 import de.jlu.rba.model.ScoringGate;
+import de.jlu.rba.model.ScoringModel;
 import de.jlu.rba.model.TofuMode;
 import de.jlu.rba.model.UserAgentFeatures;
 import de.jlu.rba.model.UserHistory;
@@ -48,18 +50,21 @@ public class RbaAuthenticator implements Authenticator {
    private final RbaFeatureExtractor featureExtractor;
    private final UserAgentAnalyzerComponent userAgentComponent;
    private final GeoIpComponent geoIpComponent;
+   private final RttMeasurementProvider rttMeasurementProvider;
+   private final ScoringModel scoringModel;
    private final int maxHistoryRows;
    private final TofuMode tofuMode;
    private final int tofuThreshold;
-   private final RttMeasurementProvider rttMeasurementProvider;
 
    public RbaAuthenticator(RbaFeatureExtractor featureExtractor, UserAgentAnalyzerComponent userAgentComponent,
-         GeoIpComponent geoIpComponent, RttMeasurementProvider rttMeasurementProvider, int maxHistoryRows,
+         GeoIpComponent geoIpComponent, RttMeasurementProvider rttMeasurementProvider, ScoringModel scoringModel,
+         int maxHistoryRows,
          TofuMode tofuMode, int tofuThreshold) {
       this.featureExtractor = featureExtractor;
       this.userAgentComponent = userAgentComponent;
       this.geoIpComponent = geoIpComponent;
       this.rttMeasurementProvider = rttMeasurementProvider;
+      this.scoringModel = scoringModel;
       this.maxHistoryRows = maxHistoryRows;
       this.tofuMode = tofuMode;
       this.tofuThreshold = tofuThreshold;
@@ -142,13 +147,9 @@ public class RbaAuthenticator implements Authenticator {
          return;
       }
 
-      // ScoringProfile profile = (mode == TofuMode.SIMPLE) ? simpleProfile :
-      // configuredProfile;
-      // double score = profile.engine().score(loginContext, history, repository);
+      RiskScore riskScore = scoringModel.engine().score(loginContext, history);
 
       markForHistory(context, loginContext);
-
-      // decide(context, score, profile.thresholds());
 
       logger.debugf("RBA-Audit -> mode=%s user_total=%d ctx=%s", mode, history.totalLogins(), loginContext);
       context.success();

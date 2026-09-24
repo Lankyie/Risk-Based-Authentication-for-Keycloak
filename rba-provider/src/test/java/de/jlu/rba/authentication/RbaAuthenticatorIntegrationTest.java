@@ -3,9 +3,8 @@ package de.jlu.rba.authentication;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Answers.RETURNS_DEEP_STUBS;
-import static org.mockito.Answers.RETURNS_SELF;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
@@ -26,9 +25,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.keycloak.authentication.AuthenticationFlowContext;
 import org.keycloak.authentication.AuthenticationFlowError;
+import org.keycloak.common.ClientConnection;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.models.KeycloakContext;
 import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.RealmModel;
+import org.keycloak.models.UserModel;
 import org.keycloak.sessions.AuthenticationSessionModel;
 
 import de.jlu.rba.events.RbaEventListenerProvider;
@@ -36,7 +38,10 @@ import de.jlu.rba.geoIp.GeoIpComponent;
 import de.jlu.rba.geoIp.GeoIpService;
 import de.jlu.rba.model.FeatureKey;
 import de.jlu.rba.model.FeatureValues;
+import de.jlu.rba.model.RiskEngine;
+import de.jlu.rba.model.RiskScore;
 import de.jlu.rba.model.RttMeasurement;
+import de.jlu.rba.model.ScoringModel;
 import de.jlu.rba.model.TofuMode;
 import de.jlu.rba.model.UserAgentFeatures;
 import de.jlu.rba.rtt.RttMeasurementProvider;
@@ -57,7 +62,9 @@ class RbaAuthenticatorIntegrationTest {
 
       private static final int MAX_HISTORY_ROWS = 10_000;
       private static final int TOFU_THRESHOLD = 12;
+
       private static final long WINDOW_START = Instant.parse("2026-01-01T00:00:00Z").toEpochMilli();
+
       private static final long WINDOW_END = Instant.parse("2026-03-01T00:00:00Z").toEpochMilli();
 
       @TempDir
@@ -83,6 +90,7 @@ class RbaAuthenticatorIntegrationTest {
 
       private GeoIpService openFixtures() throws IOException {
             File countryFile = loadResourceToFile("GeoLite2-Country-Test.mmdb");
+
             File asnFile = loadResourceToFile("GeoLite2-ASN-Test.mmdb");
 
             return GeoIpService.open(countryFile, asnFile);
@@ -106,16 +114,43 @@ class RbaAuthenticatorIntegrationTest {
             return provider;
       }
 
+      private ScoringModel scoringModel() {
+            RiskEngine engine = mock(RiskEngine.class);
+            ScoringModel model = mock(ScoringModel.class);
+
+            when(model.engine()).thenReturn(engine);
+            when(engine.score(any(), any()))
+                        .thenReturn(mock(RiskScore.class));
+
+            return model;
+      }
+
       private RbaAuthenticator authenticator(
                   UserAgentAnalyzerComponent uaComponent,
                   GeoIpComponent geoIpComponent,
                   TofuMode tofuMode) {
 
+            return authenticator(
+                        uaComponent,
+                        geoIpComponent,
+                        tofuMode,
+                        rttMeasurementProvider(),
+                        scoringModel());
+      }
+
+      private RbaAuthenticator authenticator(
+                  UserAgentAnalyzerComponent uaComponent,
+                  GeoIpComponent geoIpComponent,
+                  TofuMode tofuMode,
+                  RttMeasurementProvider rttMeasurementProvider,
+                  ScoringModel scoringModel) {
+
             return new RbaAuthenticator(
                         new RbaFeatureExtractor(),
                         uaComponent,
                         geoIpComponent,
-                        rttMeasurementProvider(),
+                        rttMeasurementProvider,
+                        scoringModel,
                         MAX_HISTORY_ROWS,
                         tofuMode,
                         TOFU_THRESHOLD);
@@ -137,21 +172,43 @@ class RbaAuthenticatorIntegrationTest {
                   String userAgent,
                   boolean statisticsAvailable) {
 
-            AuthenticationFlowContext context = mock(AuthenticationFlowContext.class, RETURNS_DEEP_STUBS);
+            AuthenticationFlowContext context = mock(AuthenticationFlowContext.class);
+
+            ClientConnection connection = mock(ClientConnection.class);
+
+            KeycloakContext keycloakContext = mock(KeycloakContext.class);
+
+            AuthenticationSessionModel authenticationSession = mock(AuthenticationSessionModel.class);
+
+            RealmModel realm = mock(RealmModel.class);
+
+            UserModel user = mock(UserModel.class);
+
+            KeycloakSession session = mock(KeycloakSession.class);
 
             HttpHeaders httpHeaders = mock(HttpHeaders.class);
 
-            when(httpHeaders.getRequestHeader("User-Agent"))
-                        .thenReturn(userAgent == null ? null : List.of(userAgent));
+            when(connection.getRemoteAddr())
+                        .thenReturn(remoteAddr);
 
-            KeycloakContext keycloakContext = mock(KeycloakContext.class);
-            when(keycloakContext.getRequestHeaders()).thenReturn(httpHeaders);
+            when(httpHeaders.getRequestHeader("User-Agent"))
+                        .thenReturn(
+                                    userAgent == null
+                                                ? null
+                                                : List.of(userAgent));
+
+            when(keycloakContext.getRequestHeaders())
+                        .thenReturn(httpHeaders);
 
             EntityManager em = mock(EntityManager.class);
 
             Query windowQuery = queryReturning(
                         statisticsAvailable
-                                    ? List.<Object[]>of(new Object[] { WINDOW_START, WINDOW_END })
+                                    ? List.<Object[]>of(
+                                                new Object[] {
+                                                            WINDOW_START,
+                                                            WINDOW_END
+                                                })
                                     : List.of());
 
             Query historyQuery = queryReturning(List.of());
@@ -163,38 +220,72 @@ class RbaAuthenticatorIntegrationTest {
                         .thenReturn(historyQuery);
 
             JpaConnectionProvider jpa = mock(JpaConnectionProvider.class);
-            when(jpa.getEntityManager()).thenReturn(em);
 
-            KeycloakSession session = mock(KeycloakSession.class);
+            when(jpa.getEntityManager())
+                        .thenReturn(em);
 
-            when(session.getContext()).thenReturn(keycloakContext);
+            when(session.getContext())
+                        .thenReturn(keycloakContext);
+
             when(session.getProvider(JpaConnectionProvider.class))
                         .thenReturn(jpa);
 
-            when(context.getSession()).thenReturn(session);
-            when(context.getConnection().getRemoteAddr()).thenReturn(remoteAddr);
+            when(context.getSession())
+                        .thenReturn(session);
 
-            when(context.getRealm().getId())
-                        .thenReturn("realm-" + System.identityHashCode(context));
+            when(context.getConnection())
+                        .thenReturn(connection);
 
-            when(context.getRealm().getName()).thenReturn("test-realm");
+            when(context.getRealm())
+                        .thenReturn(realm);
 
-            when(context.getRealm().getEventsListenersStream())
-                        .thenReturn(Stream.of("rba-history-writer"));
+            when(context.getUser())
+                        .thenReturn(user);
 
-            when(context.getUser().getId()).thenReturn("user-123");
-            when(context.getUser().getUsername()).thenReturn("testuser");
+            when(realm.getId())
+                        .thenReturn(
+                                    "realm-" + System.identityHashCode(context));
 
-            authSession = mock(AuthenticationSessionModel.class);
-            when(context.getAuthenticationSession()).thenReturn(authSession);
+            when(realm.getName())
+                        .thenReturn("test-realm");
+
+            when(realm.getEventsListenersStream())
+                        .thenReturn(
+                                    Stream.of("rba-history-writer"));
+
+            when(user.getId())
+                        .thenReturn("user-123");
+
+            when(user.getUsername())
+                        .thenReturn("testuser");
+
+            authSession = authenticationSession;
+
+            when(context.getAuthenticationSession())
+                        .thenReturn(authenticationSession);
 
             return context;
       }
 
       @SuppressWarnings({ "rawtypes", "unchecked" })
       private Query queryReturning(List rows) {
-            Query query = mock(Query.class, RETURNS_SELF);
-            when(query.getResultList()).thenReturn(rows);
+            Query query = mock(Query.class);
+
+            when(query.setParameter(anyString(), any()))
+                        .thenReturn(query);
+
+            when(query.setMaxResults(anyInt()))
+                        .thenReturn(query);
+
+            when(query.setHint(anyString(), any()))
+                        .thenReturn(query);
+
+            when(query.getResultList())
+                        .thenReturn(rows);
+
+            when(query.getResultStream())
+                        .thenAnswer(invocation -> rows.stream());
+
             return query;
       }
 
@@ -205,8 +296,12 @@ class RbaAuthenticatorIntegrationTest {
 
                   authenticator(
                               realUserAgentComponent(),
-                              new GeoIpComponent(geoIpService, null, null),
-                              TofuMode.OFF).authenticate(context);
+                              new GeoIpComponent(
+                                          geoIpService,
+                                          null,
+                                          null),
+                              TofuMode.OFF)
+                              .authenticate(context);
 
                   verify(context).success();
                   verify(context, never()).failure(any());
@@ -214,14 +309,22 @@ class RbaAuthenticatorIntegrationTest {
       }
 
       @Test
-      void succeedsWithUnresolvableRemoteAddress() throws Exception {
+      void succeedsWithUnresolvableRemoteAddress()
+                  throws Exception {
+
             try (GeoIpService geoIpService = openFixtures()) {
-                  AuthenticationFlowContext context = mockFlowContext("not-an-ip", TEST_UA);
+                  AuthenticationFlowContext context = mockFlowContext(
+                              "not-an-ip",
+                              TEST_UA);
 
                   authenticator(
                               realUserAgentComponent(),
-                              new GeoIpComponent(geoIpService, null, null),
-                              TofuMode.OFF).authenticate(context);
+                              new GeoIpComponent(
+                                          geoIpService,
+                                          null,
+                                          null),
+                              TofuMode.OFF)
+                              .authenticate(context);
 
                   verify(context).success();
                   verify(context, never()).failure(any());
@@ -229,14 +332,22 @@ class RbaAuthenticatorIntegrationTest {
       }
 
       @Test
-      void succeedsWithMissingUserAgentHeader() throws Exception {
+      void succeedsWithMissingUserAgentHeader()
+                  throws Exception {
+
             try (GeoIpService geoIpService = openFixtures()) {
-                  AuthenticationFlowContext context = mockFlowContext(TEST_IP, null);
+                  AuthenticationFlowContext context = mockFlowContext(
+                              TEST_IP,
+                              null);
 
                   authenticator(
                               realUserAgentComponent(),
-                              new GeoIpComponent(geoIpService, null, null),
-                              TofuMode.OFF).authenticate(context);
+                              new GeoIpComponent(
+                                          geoIpService,
+                                          null,
+                                          null),
+                              TofuMode.OFF)
+                              .authenticate(context);
 
                   verify(context).success();
                   verify(context, never()).failure(any());
@@ -244,16 +355,24 @@ class RbaAuthenticatorIntegrationTest {
       }
 
       @Test
-      void succeedsWithHostileUserAgent() throws Exception {
+      void succeedsWithHostileUserAgent()
+                  throws Exception {
+
             String hostile = "'; DROP TABLE RBA_LOGIN_HISTORY;-- | \u0000 <script>";
 
             try (GeoIpService geoIpService = openFixtures()) {
-                  AuthenticationFlowContext context = mockFlowContext(TEST_IP, hostile);
+                  AuthenticationFlowContext context = mockFlowContext(
+                              TEST_IP,
+                              hostile);
 
                   authenticator(
                               realUserAgentComponent(),
-                              new GeoIpComponent(geoIpService, null, null),
-                              TofuMode.OFF).authenticate(context);
+                              new GeoIpComponent(
+                                          geoIpService,
+                                          null,
+                                          null),
+                              TofuMode.OFF)
+                              .authenticate(context);
 
                   verify(context).success();
 
@@ -272,13 +391,22 @@ class RbaAuthenticatorIntegrationTest {
 
                   authenticator(
                               new UserAgentAnalyzerComponent(null, false),
-                              new GeoIpComponent(geoIpService, null, null),
-                              TofuMode.OFF).authenticate(context);
+                              new GeoIpComponent(
+                                          geoIpService,
+                                          null,
+                                          null),
+                              TofuMode.OFF)
+                              .authenticate(context);
 
                   verify(context).failure(
                               AuthenticationFlowError.INTERNAL_ERROR);
 
                   verify(context, never()).success();
+
+                  verify(authSession, never())
+                              .setUserSessionNote(
+                                          anyString(),
+                                          anyString());
             }
       }
 
@@ -289,12 +417,18 @@ class RbaAuthenticatorIntegrationTest {
             authenticator(
                         realUserAgentComponent(),
                         new GeoIpComponent(null, null, null),
-                        TofuMode.OFF).authenticate(context);
+                        TofuMode.OFF)
+                        .authenticate(context);
 
             verify(context).failure(
                         AuthenticationFlowError.INTERNAL_ERROR);
 
             verify(context, never()).success();
+
+            verify(authSession, never())
+                        .setUserSessionNote(
+                                    anyString(),
+                                    anyString());
       }
 
       @Test
@@ -304,25 +438,18 @@ class RbaAuthenticatorIntegrationTest {
             authenticator(
                         new UserAgentAnalyzerComponent(null, false),
                         new GeoIpComponent(null, null, null),
-                        TofuMode.OFF).authenticate(context);
+                        TofuMode.OFF)
+                        .authenticate(context);
 
             verify(context).failure(
                         AuthenticationFlowError.INTERNAL_ERROR);
 
             verify(context, never()).success();
-      }
-
-      @Test
-      void writesNoNoteWhenFailingClosed() {
-            AuthenticationFlowContext context = mockFlowContext();
-
-            authenticator(
-                        realUserAgentComponent(),
-                        new GeoIpComponent(null, null, null),
-                        TofuMode.OFF).authenticate(context);
 
             verify(authSession, never())
-                        .setUserSessionNote(anyString(), anyString());
+                        .setUserSessionNote(
+                                    anyString(),
+                                    anyString());
       }
 
       @Test
@@ -332,7 +459,8 @@ class RbaAuthenticatorIntegrationTest {
             authenticator(
                         realUserAgentComponent(),
                         new GeoIpComponent(null, null, null),
-                        TofuMode.OFF).authenticate(context);
+                        TofuMode.OFF)
+                        .authenticate(context);
 
             verify(context.getSession(), never())
                         .getProvider(JpaConnectionProvider.class);
@@ -347,8 +475,12 @@ class RbaAuthenticatorIntegrationTest {
 
                   authenticator(
                               realUserAgentComponent(),
-                              new GeoIpComponent(geoIpService, null, null),
-                              TofuMode.OFF).authenticate(context);
+                              new GeoIpComponent(
+                                          geoIpService,
+                                          null,
+                                          null),
+                              TofuMode.OFF)
+                              .authenticate(context);
 
                   verify(authSession).setUserSessionNote(
                               eq(RbaEventListenerProvider.FEATURES_NOTE),
@@ -369,10 +501,15 @@ class RbaAuthenticatorIntegrationTest {
             try (GeoIpService geoIpService = openFixtures()) {
                   AuthenticationFlowContext context = mockFlowContext();
 
-                  authenticator(
+                  RbaAuthenticator authenticator = authenticator(
                               realUserAgentComponent(),
-                              new GeoIpComponent(geoIpService, null, null),
-                              TofuMode.LOG_ONLY).authenticate(context);
+                              new GeoIpComponent(
+                                          geoIpService,
+                                          null,
+                                          null),
+                              TofuMode.LOG_ONLY);
+
+                  authenticator.authenticate(context);
 
                   verify(authSession).setUserSessionNote(
                               RbaEventListenerProvider.MODE_NOTE,
@@ -387,20 +524,58 @@ class RbaAuthenticatorIntegrationTest {
       }
 
       @Test
-      void writesExactlyOneFeaturesNotePerLogin()
+      void doesNotScoreInLogOnlyMode()
                   throws Exception {
 
             try (GeoIpService geoIpService = openFixtures()) {
                   AuthenticationFlowContext context = mockFlowContext();
 
+                  ScoringModel scoringModel = scoringModel();
+
+                  RiskEngine engine = scoringModel.engine();
+
                   authenticator(
                               realUserAgentComponent(),
-                              new GeoIpComponent(geoIpService, null, null),
-                              TofuMode.OFF).authenticate(context);
+                              new GeoIpComponent(
+                                          geoIpService,
+                                          null,
+                                          null),
+                              TofuMode.LOG_ONLY,
+                              rttMeasurementProvider(),
+                              scoringModel)
+                              .authenticate(context);
 
-                  verify(authSession).setUserSessionNote(
-                              eq(RbaEventListenerProvider.FEATURES_NOTE),
-                              anyString());
+                  verify(engine, never())
+                              .score(any(), any());
+
+                  verify(context).success();
+            }
+      }
+
+      @Test
+      void scoresWhenStatisticsAreAvailableAndModeIsNotLogOnly()
+                  throws Exception {
+
+            try (GeoIpService geoIpService = openFixtures()) {
+                  AuthenticationFlowContext context = mockFlowContext();
+
+                  ScoringModel scoringModel = scoringModel();
+
+                  RiskEngine engine = scoringModel.engine();
+
+                  authenticator(
+                              realUserAgentComponent(),
+                              new GeoIpComponent(
+                                          geoIpService,
+                                          null,
+                                          null),
+                              TofuMode.OFF,
+                              rttMeasurementProvider(),
+                              scoringModel)
+                              .authenticate(context);
+
+                  verify(engine).score(any(), any());
+                  verify(context).success();
             }
       }
 
@@ -409,40 +584,88 @@ class RbaAuthenticatorIntegrationTest {
                   throws Exception {
 
             try (GeoIpService geoIpService = openFixtures()) {
-                  AuthenticationFlowContext context = mockFlowContext(TEST_IP, TEST_UA, false);
+                  AuthenticationFlowContext context = mockFlowContext(
+                              TEST_IP,
+                              TEST_UA,
+                              false);
+
+                  ScoringModel scoringModel = scoringModel();
+
+                  RiskEngine engine = scoringModel.engine();
 
                   authenticator(
                               realUserAgentComponent(),
-                              new GeoIpComponent(geoIpService, null, null),
-                              TofuMode.LOG_ONLY).authenticate(context);
+                              new GeoIpComponent(
+                                          geoIpService,
+                                          null,
+                                          null),
+                              TofuMode.OFF,
+                              rttMeasurementProvider(),
+                              scoringModel)
+                              .authenticate(context);
 
                   verify(context).success();
-                  verify(context, never()).failure(any());
+
+                  verify(context, never())
+                              .failure(any());
 
                   verify(authSession).setUserSessionNote(
                               eq(RbaEventListenerProvider.FEATURES_NOTE),
                               anyString());
 
-                  verify(authSession, never()).setUserSessionNote(
-                              eq(RbaEventListenerProvider.MODE_NOTE),
+                  verify(authSession, never())
+                              .setUserSessionNote(
+                                          eq(RbaEventListenerProvider.MODE_NOTE),
+                                          anyString());
+
+                  verify(engine, never())
+                              .score(any(), any());
+            }
+      }
+
+      @Test
+      void writesExactlyOneFeaturesNotePerLogin()
+                  throws Exception {
+
+            try (GeoIpService geoIpService = openFixtures()) {
+                  AuthenticationFlowContext context = mockFlowContext();
+
+                  authenticator(
+                              realUserAgentComponent(),
+                              new GeoIpComponent(
+                                          geoIpService,
+                                          null,
+                                          null),
+                              TofuMode.OFF)
+                              .authenticate(context);
+
+                  verify(authSession).setUserSessionNote(
+                              eq(RbaEventListenerProvider.FEATURES_NOTE),
                               anyString());
             }
       }
 
       @Test
-      void succeedsWhenStatisticsAreAvailable()
+      void measuresRttExactlyOncePerLogin()
                   throws Exception {
 
             try (GeoIpService geoIpService = openFixtures()) {
-                  AuthenticationFlowContext context = mockFlowContext(TEST_IP, TEST_UA, true);
+                  AuthenticationFlowContext context = mockFlowContext();
+
+                  RttMeasurementProvider rttProvider = rttMeasurementProvider();
 
                   authenticator(
                               realUserAgentComponent(),
-                              new GeoIpComponent(geoIpService, null, null),
-                              TofuMode.OFF).authenticate(context);
+                              new GeoIpComponent(
+                                          geoIpService,
+                                          null,
+                                          null),
+                              TofuMode.OFF,
+                              rttProvider,
+                              scoringModel())
+                              .authenticate(context);
 
-                  verify(context).success();
-                  verify(context, never()).failure(any());
+                  verify(rttProvider).measure(context);
             }
       }
 
@@ -464,17 +687,17 @@ class RbaAuthenticatorIntegrationTest {
 
             assertNotNull(unresolved);
 
-            assertTrue(
-                        FeatureValues.UNRESOLVED.equals(
-                                    unresolved.browser()));
+            assertEquals(
+                        FeatureValues.UNRESOLVED,
+                        unresolved.browser());
 
-            assertTrue(
-                        FeatureValues.UNRESOLVED.equals(
-                                    unresolved.os()));
+            assertEquals(
+                        FeatureValues.UNRESOLVED,
+                        unresolved.os());
 
-            assertTrue(
-                        FeatureValues.UNRESOLVED.equals(
-                                    unresolved.deviceType()));
+            assertEquals(
+                        FeatureValues.UNRESOLVED,
+                        unresolved.deviceType());
       }
 
       @Test
@@ -498,17 +721,17 @@ class RbaAuthenticatorIntegrationTest {
             assertNotNull(loginContext.features());
             assertNotNull(loginContext.metadata());
 
-            assertTrue(
-                        TEST_IP.equals(
-                                    loginContext.features()
-                                                .values()
-                                                .get(FeatureKey.IP_ADDRESS)));
+            assertEquals(
+                        TEST_IP,
+                        loginContext.features()
+                                    .values()
+                                    .get(FeatureKey.IP_ADDRESS));
 
-            assertTrue(
-                        TEST_UA.equals(
-                                    loginContext.features()
-                                                .values()
-                                                .get(FeatureKey.UA_STRING)));
+            assertEquals(
+                        TEST_UA,
+                        loginContext.features()
+                                    .values()
+                                    .get(FeatureKey.UA_STRING));
 
             assertEquals(
                         "25",
