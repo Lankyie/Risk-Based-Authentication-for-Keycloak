@@ -51,19 +51,22 @@ public class RbaAuthenticator implements Authenticator {
    private final UserAgentAnalyzerComponent userAgentComponent;
    private final GeoIpComponent geoIpComponent;
    private final RttMeasurementProvider rttMeasurementProvider;
+   private final boolean rttEnabled;
    private final ScoringModel scoringModel;
    private final int maxHistoryRows;
    private final TofuMode tofuMode;
    private final int tofuThreshold;
 
    public RbaAuthenticator(RbaFeatureExtractor featureExtractor, UserAgentAnalyzerComponent userAgentComponent,
-         GeoIpComponent geoIpComponent, RttMeasurementProvider rttMeasurementProvider, ScoringModel scoringModel,
+         GeoIpComponent geoIpComponent, RttMeasurementProvider rttMeasurementProvider, boolean rttEnabled,
+         ScoringModel scoringModel,
          int maxHistoryRows,
          TofuMode tofuMode, int tofuThreshold) {
       this.featureExtractor = featureExtractor;
       this.userAgentComponent = userAgentComponent;
       this.geoIpComponent = geoIpComponent;
       this.rttMeasurementProvider = rttMeasurementProvider;
+      this.rttEnabled = rttEnabled;
       this.scoringModel = scoringModel;
       this.maxHistoryRows = maxHistoryRows;
       this.tofuMode = tofuMode;
@@ -114,7 +117,10 @@ public class RbaAuthenticator implements Authenticator {
          return;
       }
 
-      RttMeasurement rttMeasurement = rttMeasurementProvider.measure(context);
+      RttMeasurement rttMeasurement = null;
+      if (rttEnabled) {
+         rttMeasurement = rttMeasurementProvider.measure(context);
+      }
 
       LoginContext loginContext = assemble(normalizedIp, rawUserAgent, userAgentFeatures.browser(),
             userAgentFeatures.os(), userAgentFeatures.deviceType(), countryCode, asn, realmId, userId, now,
@@ -175,9 +181,16 @@ public class RbaAuthenticator implements Authenticator {
       values.put(FeatureKey.UA_OS, os);
       values.put(FeatureKey.IP_ADDRESS, normalizedIp);
       values.put(FeatureKey.UA_STRING, rawUserAgent);
-      values.put(FeatureKey.RTT_BUCKET, rttMeasurement.bucket());
 
-      return new LoginContext(new FeatureValues(values), new EventMetadata(realmId, userId, now, rttMeasurement.raw()));
+      String rttRaw = FeatureValues.UNRESOLVED;
+      if (rttMeasurement != null) {
+         values.put(FeatureKey.RTT_BUCKET, rttMeasurement.bucket());
+         rttRaw = rttMeasurement.raw();
+      } else {
+         values.put(FeatureKey.RTT_BUCKET, FeatureValues.UNRESOLVED);
+      }
+      
+      return new LoginContext(new FeatureValues(values), new EventMetadata(realmId, userId, now, rttRaw));
    }
 
    private void warnIfHistoryWriterMissing(RealmModel realm) {

@@ -20,7 +20,14 @@ import org.keycloak.timer.TimerProvider;
 
 import de.jlu.rba.geoIp.GeoIpComponent;
 import de.jlu.rba.geoIp.GeoIpService;
+import de.jlu.rba.model.ExtendRiskEngine;
+import de.jlu.rba.model.FeatureWeightings;
+import de.jlu.rba.model.FeatureWeightingsFactory;
+import de.jlu.rba.model.FnnRiskEngine;
+import de.jlu.rba.model.RiskEngine;
 import de.jlu.rba.model.ScoringModel;
+import de.jlu.rba.model.SimpleRiskEngine;
+import de.jlu.rba.model.Thresholds;
 import de.jlu.rba.model.TofuMode;
 import de.jlu.rba.rtt.RttMeasurementProvider;
 import de.jlu.rba.userAgent.DeviceTypeResolver;
@@ -47,6 +54,8 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
     private static final String RISK_THRESHOLD_MFA = "risk-threshold-mfa";
     private static final String RISK_THRESHOLD_REJECT_LOGINS = "risk-threshold-reject-logins";
     private static final String RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED = "risk-threshold-reject-logins-activated";
+    private static final String SCORING_ENGINE = "scoring-engine";
+    private static final String RTT_ENABLED = "rtt-enabled";
 
     private static int maxHistoryRows;
     private static TofuMode tofuMode;
@@ -56,6 +65,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
     private static double riskThresholdRejectLogins;
     private static boolean riskThresholdRejectLoginsActivated;
     private static ScoringModel scoringModel;
+    private static boolean rttEnabled;
 
     private static final int DEFAULT_MAX_HISTORY_ROWS = 10_000;
     private static final int DEFAULT_GEOIP_RELOAD_INTERVAL_MINUTES = 15;
@@ -63,6 +73,9 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
     private static final double DEFAULT_RISK_THRESHOLD_MFA = 0.5;
     private static final double DEFAULT_RISK_THRESHOLD_REJECT_LOGINS = 0.8;
     private static final boolean DEFAULT_RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED = true;
+    private static final String DEFAULT_SCORING_ENGINE = "EXTEND";
+    private static final boolean DEFAULT_RTT_ENABLED = false;
+
     private static final int RTT_MAX_PLAUSIBLE_MS = 2000;
     private static final int RTT_ROUNDS = 5;
 
@@ -70,7 +83,8 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
 
     @Override
     public Authenticator create(KeycloakSession session) {
-        return new RbaAuthenticator(FEATURE_EXTRACTOR, userAgentComponent, geoIpComponent, rttMeasurementProvider, scoringModel,
+        return new RbaAuthenticator(FEATURE_EXTRACTOR, userAgentComponent, geoIpComponent, rttMeasurementProvider, rttEnabled,
+                scoringModel,
                 maxHistoryRows, tofuMode,
                 tofuThreshold);
     }
@@ -92,8 +106,15 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
             userAgentComponent = new UserAgentAnalyzerComponent(null, false);
         }
 
-        rttMeasurementProvider = new RttMeasurementProvider(RTT_MAX_PLAUSIBLE_MS, RTT_ROUNDS);
-        logger.infof("RttMeasurement initialized with %d ms at most per round.", RTT_MAX_PLAUSIBLE_MS);
+        rttEnabled = config.getBoolean(RTT_ENABLED, DEFAULT_RTT_ENABLED);
+
+        if (rttEnabled) {
+            rttMeasurementProvider = new RttMeasurementProvider(RTT_MAX_PLAUSIBLE_MS, RTT_ROUNDS);
+            logger.infof("RttMeasurement initialized with %d ms at most per round.", RTT_MAX_PLAUSIBLE_MS);
+        } else {
+            rttMeasurementProvider = null;
+            logger.info(("RTT measurement disabled."));
+        }
 
         int geoIpReloadIntervalMinutes = config.getInt("geoip-interval-minutes", DEFAULT_GEOIP_RELOAD_INTERVAL_MINUTES);
         if (geoIpReloadIntervalMinutes <= 0) {
@@ -153,7 +174,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
 
         if (riskThresholdMfa < 0.10 || riskThresholdMfa > 0.99) {
             throw new IllegalStateException(
-                    "RBA: risk-threshold-mfa mfa must be between 0.10 and 0.99, got " + riskThresholdMfa);
+                    "RBA: risk-threshold-mfa must be between 0.10 and 0.99, got " + riskThresholdMfa);
         }
 
         if (riskThresholdRejectLoginsActivated) {
@@ -169,14 +190,36 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
             }
 
             if (riskThresholdRejectLogins < 0.10 || riskThresholdRejectLogins > 0.99) {
-                throw new IllegalStateException("RBA: risk-threshold-reject-logins must be between 0.10 and 0.99, got  "
+                throw new IllegalStateException("RBA: risk-threshold-reject-logins must be between 0.10 and 0.99, got "
                         + riskThresholdRejectLogins);
             }
 
             if (riskThresholdRejectLogins <= riskThresholdMfa) {
-                throw new IllegalStateException("RBA: risk-threshold-reject-logins must be greater than risk-threshold-mfa, got " + riskThresholdRejectLogins + " <= " + riskThresholdMfa);
+                throw new IllegalStateException(
+                        "RBA: risk-threshold-reject-logins must be greater than risk-threshold-mfa, got "
+                                + riskThresholdRejectLogins + " <= " + riskThresholdMfa);
             }
         }
+
+        String scoringEngine = config.get(SCORING_ENGINE, DEFAULT_SCORING_ENGINE);
+        FeatureWeightings weightings = FeatureWeightingsFactory.defaultWeightings(rttEnabled);
+
+        if (scoringEngine == null || scoringEngine.isBlank()) {
+            scoringEngine = DEFAULT_SCORING_ENGINE;
+            logger.warn(
+                    "scoring-engine could not be identified. Reverting to default engine: " + DEFAULT_SCORING_ENGINE);
+        }
+        RiskEngine engine = switch (scoringEngine.trim().toUpperCase(Locale.ROOT)) {
+            case "SIMPLE" -> new SimpleRiskEngine(weightings);
+            case "EXTEND" -> new ExtendRiskEngine(weightings);
+            case "FNN" -> new FnnRiskEngine(weightings);
+            default -> throw new IllegalStateException("RBA: unknown scoring-engine '" + scoringEngine + "'");
+        };
+
+        Thresholds thresholds = new Thresholds(riskThresholdMfa, riskThresholdRejectLogins,
+                riskThresholdRejectLoginsActivated);
+
+        scoringModel = new ScoringModel(engine, thresholds, weightings);
     }
 
     @Override
@@ -210,7 +253,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
 
     @Override
     public boolean isConfigurable() {
-        return false;
+        return true;
     }
 
     @Override

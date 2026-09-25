@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -54,6 +55,7 @@ class StatEdgeTest {
     @Test
     void noParentIsAlsoAChildOfAConditionalEdge() {
         Set<FeatureKey> parents = EnumSet.noneOf(FeatureKey.class);
+
         Set<FeatureKey> children = EnumSet.noneOf(FeatureKey.class);
 
         for (StatEdge edge : StatEdge.values()) {
@@ -86,9 +88,50 @@ class StatEdgeTest {
         assertEquals(
                 2,
                 counts.get(FeatureKey.IP_ADDRESS));
+
         assertEquals(
                 3,
                 counts.get(FeatureKey.UA_STRING));
+    }
+
+    @Test
+    void ipConditionalEdgesHaveStableOrder() {
+        List<StatEdge> edges = java.util.Arrays.stream(StatEdge.values())
+                .filter(edge -> edge.parent() == FeatureKey.IP_ADDRESS)
+                .toList();
+
+        assertEquals(
+                List.of(
+                        StatEdge.COUNTRY_GIVEN_IP,
+                        StatEdge.ASN_GIVEN_IP),
+                edges);
+    }
+
+    @Test
+    void uaConditionalEdgesHaveStableOrder() {
+        List<StatEdge> edges = java.util.Arrays.stream(StatEdge.values())
+                .filter(edge -> edge.parent() == FeatureKey.UA_STRING)
+                .toList();
+
+        assertEquals(
+                List.of(
+                        StatEdge.BROWSER_GIVEN_UA,
+                        StatEdge.OS_GIVEN_UA,
+                        StatEdge.DEVICE_GIVEN_UA),
+                edges);
+    }
+
+    @Test
+    void marginalEdgesAppearBeforeConditionalEdges() {
+        boolean conditionalSeen = false;
+
+        for (StatEdge edge : StatEdge.values()) {
+            if (!edge.isMarginal()) {
+                conditionalSeen = true;
+            } else {
+                assertFalse(conditionalSeen);
+            }
+        }
     }
 
     @Test
@@ -170,8 +213,7 @@ class StatEdgeTest {
     @Test
     void rootSentinelIsNotEmpty() {
         assertFalse(
-                StatEdge.ROOT.isEmpty(),
-                "empty root breaks Oracle primary keys");
+                StatEdge.ROOT.isEmpty());
     }
 
     @Test
@@ -221,13 +263,34 @@ class StatEdgeTest {
 
         Map<FeatureKey, String> values = new EnumMap<>(FeatureKey.class);
 
-        values.put(FeatureKey.IP_ADDRESS, ip);
-        values.put(FeatureKey.IP_COUNTRY, "DE");
-        values.put(FeatureKey.IP_ASN, "asn-1");
-        values.put(FeatureKey.UA_STRING, userAgent);
-        values.put(FeatureKey.UA_BROWSER, "Firefox");
-        values.put(FeatureKey.UA_OS, "Linux");
-        values.put(FeatureKey.UA_DEVICE_TYPE, "Desktop");
+        values.put(
+                FeatureKey.IP_ADDRESS,
+                ip);
+
+        values.put(
+                FeatureKey.IP_COUNTRY,
+                "DE");
+
+        values.put(
+                FeatureKey.IP_ASN,
+                "asn-1");
+
+        values.put(
+                FeatureKey.UA_STRING,
+                userAgent);
+
+        values.put(
+                FeatureKey.UA_BROWSER,
+                "Firefox");
+
+        values.put(
+                FeatureKey.UA_OS,
+                "Linux");
+
+        values.put(
+                FeatureKey.UA_DEVICE_TYPE,
+                "Desktop");
+
         values.put(
                 FeatureKey.RTT_BUCKET,
                 FeatureValues.UNRESOLVED);

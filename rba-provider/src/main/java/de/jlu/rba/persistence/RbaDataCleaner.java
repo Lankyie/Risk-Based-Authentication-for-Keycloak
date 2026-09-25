@@ -46,6 +46,10 @@ public class RbaDataCleaner {
     }
 
     public int deleteExpiredHistory(String realmId, long cutoffTs, int batchSize) {
+        if (batchSize <= 0) {
+            throw new IllegalArgumentException("Batch size must be positive, got " + batchSize);
+        }
+
         List<String> historyIds = em.createQuery("""
                 select h.id
                 from RbaLoginHistoryEntity h

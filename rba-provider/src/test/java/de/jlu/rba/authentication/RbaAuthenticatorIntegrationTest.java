@@ -38,6 +38,7 @@ import de.jlu.rba.geoIp.GeoIpComponent;
 import de.jlu.rba.geoIp.GeoIpService;
 import de.jlu.rba.model.FeatureKey;
 import de.jlu.rba.model.FeatureValues;
+import de.jlu.rba.model.LoginContext;
 import de.jlu.rba.model.RiskEngine;
 import de.jlu.rba.model.RiskScore;
 import de.jlu.rba.model.RttMeasurement;
@@ -134,6 +135,7 @@ class RbaAuthenticatorIntegrationTest {
                         uaComponent,
                         geoIpComponent,
                         tofuMode,
+                        false,
                         rttMeasurementProvider(),
                         scoringModel());
       }
@@ -142,6 +144,7 @@ class RbaAuthenticatorIntegrationTest {
                   UserAgentAnalyzerComponent uaComponent,
                   GeoIpComponent geoIpComponent,
                   TofuMode tofuMode,
+                  boolean rttEnabled,
                   RttMeasurementProvider rttMeasurementProvider,
                   ScoringModel scoringModel) {
 
@@ -150,6 +153,7 @@ class RbaAuthenticatorIntegrationTest {
                         uaComponent,
                         geoIpComponent,
                         rttMeasurementProvider,
+                        rttEnabled,
                         scoringModel,
                         MAX_HISTORY_ROWS,
                         tofuMode,
@@ -541,6 +545,7 @@ class RbaAuthenticatorIntegrationTest {
                                           null,
                                           null),
                               TofuMode.LOG_ONLY,
+                              false,
                               rttMeasurementProvider(),
                               scoringModel)
                               .authenticate(context);
@@ -570,6 +575,7 @@ class RbaAuthenticatorIntegrationTest {
                                           null,
                                           null),
                               TofuMode.OFF,
+                              false,
                               rttMeasurementProvider(),
                               scoringModel)
                               .authenticate(context);
@@ -600,6 +606,7 @@ class RbaAuthenticatorIntegrationTest {
                                           null,
                                           null),
                               TofuMode.OFF,
+                              false,
                               rttMeasurementProvider(),
                               scoringModel)
                               .authenticate(context);
@@ -646,7 +653,7 @@ class RbaAuthenticatorIntegrationTest {
       }
 
       @Test
-      void measuresRttExactlyOncePerLogin()
+      void doesNotMeasureRttWhenRttIsDisabled()
                   throws Exception {
 
             try (GeoIpService geoIpService = openFixtures()) {
@@ -661,6 +668,35 @@ class RbaAuthenticatorIntegrationTest {
                                           null,
                                           null),
                               TofuMode.OFF,
+                              false,
+                              rttProvider,
+                              scoringModel())
+                              .authenticate(context);
+
+                  verify(rttProvider, never())
+                              .measure(any(AuthenticationFlowContext.class));
+
+                  verify(context).success();
+            }
+      }
+
+      @Test
+      void measuresRttExactlyOnceWhenRttIsEnabled()
+                  throws Exception {
+
+            try (GeoIpService geoIpService = openFixtures()) {
+                  AuthenticationFlowContext context = mockFlowContext();
+
+                  RttMeasurementProvider rttProvider = rttMeasurementProvider();
+
+                  authenticator(
+                              realUserAgentComponent(),
+                              new GeoIpComponent(
+                                          geoIpService,
+                                          null,
+                                          null),
+                              TofuMode.OFF,
+                              true,
                               rttProvider,
                               scoringModel())
                               .authenticate(context);
@@ -701,10 +737,10 @@ class RbaAuthenticatorIntegrationTest {
       }
 
       @Test
-      void assembleCreatesCompleteLoginContext() {
+      void assembleCreatesCompleteLoginContextWithRtt() {
             Instant now = Instant.parse("2026-02-15T12:34:56Z");
 
-            var loginContext = RbaAuthenticator.assemble(
+            LoginContext loginContext = RbaAuthenticator.assemble(
                         TEST_IP,
                         TEST_UA,
                         "Firefox",
@@ -741,6 +777,32 @@ class RbaAuthenticatorIntegrationTest {
 
             assertEquals(
                         "42",
+                        loginContext.metadata().rttRaw());
+      }
+
+      @Test
+      void assembleWithoutRttDoesNotCreateRttFeature() {
+            Instant now = Instant.parse("2026-02-15T12:34:56Z");
+
+            LoginContext loginContext = RbaAuthenticator.assemble(
+                        TEST_IP,
+                        TEST_UA,
+                        "Firefox",
+                        "Linux",
+                        "DESKTOP",
+                        "DE",
+                        "AS680",
+                        "realm-1",
+                        "user-123",
+                        now,
+                        null);
+
+            assertEquals(
+                        FeatureValues.UNRESOLVED,
+                        loginContext.features().values().get(FeatureKey.RTT_BUCKET));
+
+            assertEquals(
+                        FeatureValues.UNRESOLVED,
                         loginContext.metadata().rttRaw());
       }
 }
