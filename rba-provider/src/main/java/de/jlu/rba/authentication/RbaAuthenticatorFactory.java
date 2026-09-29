@@ -209,6 +209,12 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
             logger.warn(
                     "scoring-engine could not be identified. Reverting to default engine: " + DEFAULT_SCORING_ENGINE);
         }
+
+        String normalizesScoringEngine = scoringEngine.trim().toUpperCase(Locale.ROOT);
+        if ("SIMPLE".equals(normalizesScoringEngine) && rttEnabled) {
+            logger.warn("RBA: scoring-engine=SIMPLE does not score RTT_BUCKET. RTT measurement is enabled and will be measured and stored, but it is not included in the SIMPLE risk score.");
+        }
+
         RiskEngine engine = switch (scoringEngine.trim().toUpperCase(Locale.ROOT)) {
             case "SIMPLE" -> new SimpleRiskEngine(weightings);
             case "EXTEND" -> new ExtendRiskEngine(weightings);

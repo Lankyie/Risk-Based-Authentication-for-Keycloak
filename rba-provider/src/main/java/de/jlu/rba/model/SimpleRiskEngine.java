@@ -1,23 +1,55 @@
 package de.jlu.rba.model;
 
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.Objects;
+import java.util.Set;
 
 public final class SimpleRiskEngine implements RiskEngine {
 
-    private final FeatureWeightings weightings;
+    private static final Set<FeatureKey> MODEL_FEATURES = EnumSet.of(FeatureKey.IP_ADDRESS, FeatureKey.UA_STRING);
+
+    private final Set<FeatureKey> features;
 
     public SimpleRiskEngine(FeatureWeightings weightings) {
-        this.weightings = Objects.requireNonNull(weightings, "Feature weightings must not be null");
+        Objects.requireNonNull(weightings, "Feature weightings must not be null.");
+
+        Set<FeatureKey> scored = EnumSet.noneOf(FeatureKey.class);
+        scored.addAll(weightings.features());
+        scored.retainAll(MODEL_FEATURES);
+
+        if (scored.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "RBA: SimpleRiskEngine: none of the configured features is part of the SIMPLE model " + MODEL_FEATURES);
+        }
+
+        this.features = Collections.unmodifiableSet(scored);
     }
 
-    @Override 
+    @Override
     public RiskScore score(LoginContext loginContext, UserHistory userHistory) {
         Objects.requireNonNull(loginContext, "Login context must not be null.");
         Objects.requireNonNull(userHistory, "User history must not be null.");
 
-        //placeholder during implementation
-        double value = 0.0;
+        FeatureValues values = loginContext.features();
+        int unmatched = 0;
 
-        return new RiskScore(value);
+        for (FeatureKey feature : features) {
+            if (!seenBefore(feature, values, userHistory)) {
+                unmatched ++;
+            }
+        }
+
+        return new RiskScore((double) unmatched / features.size());
+    }
+
+    private static boolean seenBefore(FeatureKey feature, FeatureValues values, UserHistory userHistory) {
+        String value = values.getValue(feature);
+
+        if (FeatureValues.UNRESOLVED.equals(value)) {
+            return false;
+        }
+
+        return userHistory.countValueFrequencyInUserHistory(feature, feature.toAggregateValue(value)) > 0;
     }
 }
