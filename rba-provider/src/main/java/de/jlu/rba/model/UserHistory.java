@@ -12,14 +12,17 @@ public final class UserHistory {
     private final boolean truncated;
     private final Map<FeatureKey, Map<String, Long>> marginal;
     private final Map<StatEdge, Map<String, Map<String, Long>>> conditional;
+    private final Map<FeatureKey, Long> observations;
 
-    private UserHistory(long totalLogins, long loadedRows, boolean truncated, Map<FeatureKey, Map<String, Long>> marginal,
+    private UserHistory(long totalLogins, long loadedRows, boolean truncated,
+            Map<FeatureKey, Map<String, Long>> marginal,
             Map<StatEdge, Map<String, Map<String, Long>>> conditional) {
         this.totalLogins = totalLogins;
         this.loadedRows = loadedRows;
         this.truncated = truncated;
         this.marginal = marginal;
         this.conditional = conditional;
+        this.observations = calculateObservations(marginal);
     }
 
     public static UserHistory empty() {
@@ -38,16 +41,29 @@ public final class UserHistory {
         return truncated;
     }
 
+    public long observations(FeatureKey key) {
+        return observations.getOrDefault(key, 0L);
+    }
+
     public long countValueFrequencyInUserHistory(FeatureKey key, String aggregateValue) {
         return marginal.getOrDefault(key, Map.of()).getOrDefault(aggregateValue, 0L);
     }
 
     public long countEdgeCountPerParentValue(StatEdge edge, String parentAggregateValue, String childAggregateValue) {
-        return conditional.getOrDefault(edge, Map.of()).getOrDefault(parentAggregateValue, Map.of()).getOrDefault(childAggregateValue, 0L);
+        return conditional.getOrDefault(edge, Map.of()).getOrDefault(parentAggregateValue, Map.of())
+                .getOrDefault(childAggregateValue, 0L);
     }
 
     public long distinctChildrenPerParentValue(StatEdge edge, String parentAggregateValue) {
         return conditional.getOrDefault(edge, Map.of()).getOrDefault(parentAggregateValue, Map.of()).size();
+    }
+
+    public long countEdgeTotalPerParentValue(StatEdge edge, String parentAggregateValue) {
+        if (edge.isMarginal()) {
+            return observations(edge.child());
+        }
+        return conditional.getOrDefault(edge, Map.of()).getOrDefault(parentAggregateValue, Map.of()).values().stream()
+                .mapToLong(Long::longValue).sum();
     }
 
     public long conditionalUnseen(FeatureKey parent, String parentAggregateValue) {
@@ -60,6 +76,18 @@ public final class UserHistory {
         return sum + 1;
     }
 
+    private static Map<FeatureKey, Long> calculateObservations(Map<FeatureKey, Map<String, Long>> marginal) {
+        EnumMap<FeatureKey, Long> result = new EnumMap<>(FeatureKey.class);
+
+        for (Map.Entry<FeatureKey, Map<String, Long>> entry : marginal.entrySet()) {
+            long count = entry.getValue().values().stream().mapToLong(Long::longValue).sum();
+
+            result.put(entry.getKey(), count);
+        }
+
+        return Collections.unmodifiableMap(result);
+    }
+
     public static final class Builder {
 
         private long loadedRows;
@@ -67,7 +95,7 @@ public final class UserHistory {
         private final Map<FeatureKey, Map<String, Long>> marginal = new EnumMap<>(FeatureKey.class);
         private final Map<StatEdge, Map<String, Map<String, Long>>> conditional = new EnumMap<>(StatEdge.class);
 
-        public Builder setTruncated (boolean truncated) {
+        public Builder setTruncated(boolean truncated) {
             this.truncated = truncated;
             return this;
         }
@@ -94,13 +122,41 @@ public final class UserHistory {
                         .computeIfAbsent(parentValue, k -> new HashMap<>()).merge(childValue, 1L, Long::sum);
             }
         }
-    
-        private static boolean isUnresolved (String value) {
+
+        private static boolean isUnresolved(String value) {
             return value == null || FeatureValues.UNRESOLVED.equals(value);
         }
 
         public UserHistory build(long totalLogins) {
-            return new UserHistory(totalLogins, loadedRows, truncated, Collections.unmodifiableMap(marginal), Collections.unmodifiableMap(conditional));
+            Map<FeatureKey, Map<String, Long>> immutableMarginal = immutableMarginal();
+            Map<StatEdge, Map<String, Map<String, Long>>> immutableConditional = immutableConditional();
+
+            return new UserHistory(totalLogins, loadedRows, truncated, immutableMarginal, immutableConditional);
+        }
+
+        private Map<FeatureKey, Map<String, Long>> immutableMarginal() {
+            EnumMap<FeatureKey, Map<String, Long>> result = new EnumMap<>(FeatureKey.class);
+
+            for (Map.Entry<FeatureKey, Map<String, Long>> entry : marginal.entrySet()) {
+                result.put(entry.getKey(), Collections.unmodifiableMap(new HashMap<>(entry.getValue())));
+            }
+
+            return Collections.unmodifiableMap(result);
+        }
+
+        private Map<StatEdge, Map<String, Map<String, Long>>> immutableConditional() {
+            EnumMap<StatEdge, Map<String, Map<String, Long>>> result = new EnumMap<>(StatEdge.class);
+
+            for (Map.Entry<StatEdge, Map<String, Map<String, Long>>> edgeEntry : conditional.entrySet()) {
+                Map<String, Map<String, Long>> parents = new HashMap<>();
+
+                for (Map.Entry<String, Map<String, Long>> parentEntry : edgeEntry.getValue().entrySet()) {
+                    parents.put(parentEntry.getKey(),
+                            Collections.unmodifiableMap(new HashMap<>(parentEntry.getValue())));
+                }
+                result.put(edgeEntry.getKey(), Collections.unmodifiableMap(parents));
+            }
+            return Collections.unmodifiableMap(result);
         }
     }
 }

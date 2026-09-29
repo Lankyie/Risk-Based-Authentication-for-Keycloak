@@ -1,11 +1,15 @@
 package de.jlu.rba.authentication;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
 
 import java.lang.reflect.Field;
 
 import org.junit.jupiter.api.Test;
+import org.keycloak.models.KeycloakSession;
 
 import de.jlu.rba.TestConfigScope;
 import de.jlu.rba.model.TofuMode;
@@ -16,6 +20,7 @@ class RbaAuthenticatorFactoryTest {
         private static final String TOFU_THRESHOLD = "tofu-threshold";
         private static final String TOFU_MODE = "tofu-mode";
         private static final String GEOIP_INTERVAL = "geoip-interval-minutes";
+        private static final String RTT_ENABLED = "rtt-enabled";
 
         @Test
         void usesDefaultMaxHistoryRows() throws Exception {
@@ -169,6 +174,38 @@ class RbaAuthenticatorFactoryTest {
                 assertEquals(TofuMode.LOG_ONLY, getStatic("tofuMode"));
         }
 
+        @Test
+        void createAfterInitWithRttDisabledHasNoRttProvider() throws Exception {
+                RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
+
+                factory.init(new TestConfigScope()
+                                .withBoolean(RTT_ENABLED, false));
+
+                RbaAuthenticator authenticator = (RbaAuthenticator) factory.create(mock(KeycloakSession.class));
+
+                assertEquals(false, readField(authenticator, "rttEnabled"));
+                assertNull(readField(authenticator, "rttMeasurementProvider"));
+                assertNotNull(readField(authenticator, "userAgentComponent"));
+                assertNotNull(readField(authenticator, "geoIpComponent"));
+                assertNotNull(readField(authenticator, "scoringModel"));
+        }
+
+        @Test
+        void createAfterInitWithRttEnabledHasRttProvider() throws Exception {
+                RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
+
+                factory.init(new TestConfigScope()
+                                .withBoolean(RTT_ENABLED, true));
+
+                RbaAuthenticator authenticator = (RbaAuthenticator) factory.create(mock(KeycloakSession.class));
+
+                assertEquals(true, readField(authenticator, "rttEnabled"));
+                assertNotNull(readField(authenticator, "rttMeasurementProvider"));
+                assertNotNull(readField(authenticator, "userAgentComponent"));
+                assertNotNull(readField(authenticator, "geoIpComponent"));
+                assertNotNull(readField(authenticator, "scoringModel"));
+        }
+
         private static int getStaticInt(String fieldName) throws Exception {
                 Field field = RbaAuthenticatorFactory.class.getDeclaredField(fieldName);
                 field.setAccessible(true);
@@ -185,5 +222,15 @@ class RbaAuthenticatorFactoryTest {
                 Field field = RbaAuthenticatorFactory.class.getDeclaredField(fieldName);
                 field.setAccessible(true);
                 return field.get(null);
+        }
+
+        private static Object readField(Object target, String fieldName) {
+                try {
+                        Field field = target.getClass().getDeclaredField(fieldName);
+                        field.setAccessible(true);
+                        return field.get(target);
+                } catch (ReflectiveOperationException e) {
+                        throw new AssertionError("Could not read field: " + fieldName, e);
+                }
         }
 }

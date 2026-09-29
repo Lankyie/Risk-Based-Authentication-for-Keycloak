@@ -8,8 +8,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.sql.Connection;
-import java.sql.SQLException;
 import java.sql.DatabaseMetaData;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -155,25 +155,39 @@ class StatRebuildTaskTest extends PersistenceTestBase {
                                 "Zweiter direkt folgender Lauf darf WINDOW_END nicht verändern.");
         }
 
-        private KeycloakSession createMockSession (String... realmIds) throws SQLException {
+        private KeycloakSession createMockSession(String... realmIds) throws SQLException {
                 KeycloakSessionFactory factory = mock(KeycloakSessionFactory.class);
                 KeycloakSession session = mock(KeycloakSession.class);
+                KeycloakSession jobSession = mock(KeycloakSession.class);
+
                 JpaConnectionProvider jpaProvider = mock(JpaConnectionProvider.class);
+                JpaConnectionProvider jobJpaProvider = mock(JpaConnectionProvider.class);
                 JpaConnectionProviderFactory jpaFactory = mock(JpaConnectionProviderFactory.class);
+
                 Connection vacuumConnection = mock(Connection.class);
                 DatabaseMetaData metadata = mock(DatabaseMetaData.class);
+
                 RealmProvider realmProvider = mock(RealmProvider.class);
+                RealmProvider jobRealmProvider = mock(RealmProvider.class);
+
                 KeycloakTransactionManager tx = mock(KeycloakTransactionManager.class);
+                KeycloakTransactionManager jobTx = mock(KeycloakTransactionManager.class);
 
                 when(session.getKeycloakSessionFactory()).thenReturn(factory);
                 when(session.getProvider(JpaConnectionProvider.class)).thenReturn(jpaProvider);
                 when(session.getTransactionManager()).thenReturn(tx);
                 when(session.realms()).thenReturn(realmProvider);
 
-                when(factory.create()).thenReturn(session);
+                when(jobSession.getKeycloakSessionFactory()).thenReturn(factory);
+                when(jobSession.getProvider(JpaConnectionProvider.class)).thenReturn(jobJpaProvider);
+                when(jobSession.getTransactionManager()).thenReturn(jobTx);
+                when(jobSession.realms()).thenReturn(jobRealmProvider);
+
+                when(factory.create()).thenReturn(jobSession);
                 when(factory.getProviderFactory(JpaConnectionProvider.class)).thenReturn(jpaFactory);
 
                 when(jpaProvider.getEntityManager()).thenReturn(em);
+                when(jobJpaProvider.getEntityManager()).thenReturn(em);
 
                 when(jpaFactory.getConnection()).thenReturn(vacuumConnection);
                 when(vacuumConnection.getMetaData()).thenReturn(metadata);
@@ -188,6 +202,7 @@ class StatRebuildTaskTest extends PersistenceTestBase {
                                 .toList();
 
                 when(realmProvider.getRealmsStream()).thenAnswer(inv -> realmModels.stream());
+                when(jobRealmProvider.getRealmsStream()).thenAnswer(inv -> realmModels.stream());
 
                 doAnswer(inv -> {
                         if (!em.getTransaction().isActive()) {
@@ -209,6 +224,27 @@ class StatRebuildTaskTest extends PersistenceTestBase {
                         }
                         return null;
                 }).when(tx).rollback();
+
+                doAnswer(inv -> {
+                        if (!em.getTransaction().isActive()) {
+                                em.getTransaction().begin();
+                        }
+                        return null;
+                }).when(jobTx).begin();
+
+                doAnswer(inv -> {
+                        if (em.getTransaction().isActive()) {
+                                em.getTransaction().commit();
+                        }
+                        return null;
+                }).when(jobTx).commit();
+
+                doAnswer(inv -> {
+                        if (em.getTransaction().isActive()) {
+                                em.getTransaction().rollback();
+                        }
+                        return null;
+                }).when(jobTx).rollback();
 
                 return session;
         }

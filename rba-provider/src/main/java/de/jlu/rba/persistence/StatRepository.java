@@ -25,9 +25,10 @@ public class StatRepository {
         private static final List<FeatureKey> KEYS = List.of(FeatureKey.values());
         private final int maxHistoryRows;
 
-        // This instance saves the state for exactly one realm. Do not iterate over realms or separate in loops.
+        // This instance saves the state for exactly one realm. Do not iterate over
+        // realms or separate in loops.
         private Optional<StatWindow> window;
-        
+
         private static final int FETCH_SIZE = 1_000;
 
         public StatRepository(EntityManager em, int maxHistoryRows) {
@@ -85,6 +86,10 @@ public class StatRepository {
 
         public long numGlobal(String realmId) {
                 return globalValue(realmId, "NUM_GLOBAL");
+        }
+
+        public long globalObservations(String realmId, FeatureKey feature) {
+                return globalValue(realmId, feature.getGlobalObservationCountColumn());
         }
 
         public long numUsers(String realmId) {
@@ -171,6 +176,11 @@ public class StatRepository {
                                 }
 
                                 Object[] row = (Object[]) obj;
+                                if (row.length != KEYS.size()) {
+                                        throw new IllegalStateException("RBA: RBA_LOGIN_HISTORY projection entails "
+                                                        + row.length + " columns, expected " + KEYS.size());
+                                }
+
                                 Map<FeatureKey, String> values = new EnumMap<>(FeatureKey.class);
                                 for (int i = 0; i < KEYS.size(); i++) {
                                         values.put(KEYS.get(i), (String) row[i]);

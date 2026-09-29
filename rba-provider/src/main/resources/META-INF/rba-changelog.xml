@@ -44,10 +44,10 @@
                 <constraints nullable="false" />
             </column>
             <column name="RTT_RAW" type="VARCHAR(32)" defaultValue="__unresolved__">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
             <column name="RTT_BUCKET" type="VARCHAR(32)" defaultValue="__unresolved__">
-                <constraints nullable="false"/>
+                <constraints nullable="false" />
             </column>
         </createTable>
         <createTable tableName="RBA_LOGIN_FAILURE">
@@ -191,6 +191,35 @@
             autovacuum_vacuum_cost_delay = 0, autovacuum_vacuum_scale_factor = 0,
             autovacuum_vacuum_threshold = 100, autovacuum_analyze_scale_factor = 0,
             autovacuum_analyze_threshold = 100); </sql>
+    </changeSet>
+
+    <changeSet id="rba-9-stat-global-feature-observations" author="jlu">
+        <addColumn tableName="RBA_STAT_GLOBAL">
+            <column name="NUM_GLOBAL_IP_ADDRESS" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false" />
+            </column>
+            <column name="NUM_GLOBAL_IP_ASN" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false" />
+            </column>
+            <column name="NUM_GLOBAL_IP_COUNTRY" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false" />
+            </column>
+            <column name="NUM_GLOBAL_UA_STRING" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false" />
+            </column>
+            <column name="NUM_GLOBAL_UA_BROWSER" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false" />
+            </column>
+            <column name="NUM_GLOBAL_UA_OS" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false" />
+            </column>
+            <column name="NUM_GLOBAL_UA_DEVICE_TYPE" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false" />
+            </column>
+            <column name="NUM_GLOBAL_RTT_BUCKET" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false" />
+            </column>
+        </addColumn>
     </changeSet>
 
 </databaseChangeLog>

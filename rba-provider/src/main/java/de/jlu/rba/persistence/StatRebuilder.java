@@ -1,7 +1,9 @@
 package de.jlu.rba.persistence;
 
 import java.time.Instant;
+import java.util.Set;
 
+import de.jlu.rba.model.FeatureKey;
 import de.jlu.rba.model.FeatureValues;
 import de.jlu.rba.model.StatEdge;
 import jakarta.persistence.EntityManager;
@@ -95,21 +97,34 @@ public class StatRebuilder {
     }
 
     private int rebuildGlobal(String realmId) {
-        String sql = "INSERT INTO RBA_STAT_GLOBAL (REALM_ID, NUM_GLOBAL, NUM_USERS, WINDOW_START, WINDOW_END)"
-                + " SELECT h.REALM_ID,"
-                + "  SUM(CASE WHEN h.TS >= :windowStart AND h.TS < :windowEnd THEN 1 ELSE 0 END),"
-                + "  COUNT(DISTINCT CASE WHEN h.TS >= :windowStart AND h.TS < :windowEnd"
-                + "   THEN h.USER_ID END),"
+
+        StringBuilder insertColumns = new StringBuilder();
+        StringBuilder selectColumns = new StringBuilder();
+
+        for (FeatureKey key : FeatureKey.values()) {
+            insertColumns.append(", ").append(key.getGlobalObservationCountColumn());
+            selectColumns.append(", COALESCE(SUM(CASE WHEN h.").append(key.getAggregateColumn())
+                    .append(" <> :unresolved THEN 1 ELSE 0 END), 0)");
+        }
+
+        String sql = "INSERT INTO RBA_STAT_GLOBAL (REALM_ID, NUM_GLOBAL, NUM_USERS, WINDOW_START, WINDOW_END"
+                + insertColumns + ")"
+                + " SELECT :realmId,"
+                + " COUNT(*),"
+                + "COUNT(DISTINCT h.USER_ID),"
                 + "  :windowStart, :windowEnd"
+                + selectColumns
                 + " FROM RBA_LOGIN_HISTORY h"
                 + " WHERE h.REALM_ID = :realmId"
-                + " GROUP BY h.REALM_ID";
+                + WINDOW_PREDICATE;
 
-        Query query = em.createNativeQuery(sql).setParameter("realmId", realmId);
+        Query query = em.createNativeQuery(sql)
+                .setParameter("realmId", realmId)
+                .setParameter("unresolved", FeatureValues.UNRESOLVED);
         return bindWindow(query).executeUpdate();
     }
 
-    private Query bindWindow (Query query) {
+    private Query bindWindow(Query query) {
         query.setParameter("windowStart", windowStart.toEpochMilli());
         query.setParameter("windowEnd", windowEnd.toEpochMilli());
         return query;

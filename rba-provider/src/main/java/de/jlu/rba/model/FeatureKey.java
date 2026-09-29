@@ -31,6 +31,10 @@ public enum FeatureKey {
         return aggregateColumn;
     }
 
+    public String getGlobalObservationCountColumn() {
+        return "NUM_GLOBAL_" + name();
+    }
+
     public String toAggregateValue (String rawValue) {
         return this == UA_STRING ? ValueSurrogate.of(rawValue) : rawValue;
     }

@@ -1,6 +1,5 @@
 package de.jlu.rba.persistence;
 
-import java.lang.Thread.State;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.SQLException;

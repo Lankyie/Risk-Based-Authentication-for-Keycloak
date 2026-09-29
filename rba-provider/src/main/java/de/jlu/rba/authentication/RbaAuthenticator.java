@@ -8,6 +8,7 @@ import java.util.EnumMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 import org.jboss.logging.Logger;
 import org.keycloak.authentication.AuthenticationFlowContext;
@@ -126,6 +127,14 @@ public class RbaAuthenticator implements Authenticator {
             userAgentFeatures.os(), userAgentFeatures.deviceType(), countryCode, asn, realmId, userId, now,
             rttMeasurement);
 
+      if (!loginContext.features().values().keySet().containsAll(scoringModel.weightings().features())) {
+         Set<FeatureKey> missing = scoringModel.weightings().features().stream()
+               .filter(feature -> !loginContext.features().values().keySet().contains(feature))
+               .collect(Collectors.toSet());
+
+               throw new IllegalStateException("RBA: feature map is missing weighted features: " + missing);
+      }
+
       EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
       StatRepository repository = new StatRepository(em, maxHistoryRows);
       if (repository.window(realmId).isEmpty()) {
@@ -189,7 +198,7 @@ public class RbaAuthenticator implements Authenticator {
       } else {
          values.put(FeatureKey.RTT_BUCKET, FeatureValues.UNRESOLVED);
       }
-      
+
       return new LoginContext(new FeatureValues(values), new EventMetadata(realmId, userId, now, rttRaw));
    }
 
