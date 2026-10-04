@@ -1,2 +1,3 @@
 de.jlu.rba.authentication.RbaAuthenticatorFactory
+de.jlu.rba.authentication.RbaMfaConditionFactory
 de.jlu.rba.rtt.RbaRttPrepareAuthenticatorFactory

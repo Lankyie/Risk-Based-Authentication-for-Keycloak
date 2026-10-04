@@ -1,6 +1,7 @@
 package de.jlu.rba.model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.EnumMap;
 import java.util.Map;
@@ -152,6 +153,139 @@ class UserHistoryTest {
 
                 assertEquals(1, history.totalLogins());
                 assertEquals(1, history.observations(FeatureKey.IP_ADDRESS));
+        }
+
+        @Test
+        void countryUnseenCountsDistinctAsnsWithinCountry() {
+                UserHistory.Builder builder = new UserHistory.Builder();
+                builder.addRow(row("ip-1", "asn-1", "DE", "ua-1", "browser-1", "os-1", "desktop", "25"));
+                builder.addRow(row("ip-2", "asn-2", "DE", "ua-1", "browser-1", "os-1", "desktop", "25"));
+                builder.addRow(row("ip-3", "asn-1", "DE", "ua-1", "browser-1", "os-1", "desktop", "25"));
+                builder.addRow(row("ip-4", "asn-3", "AT", "ua-1", "browser-1", "os-1", "desktop", "25"));
+                UserHistory history = builder.build(4);
+
+                assertEquals(3, history.conditionalUnseen(FeatureKey.IP_COUNTRY, "DE"));
+                assertEquals(2, history.conditionalUnseen(FeatureKey.IP_COUNTRY, "AT"));
+                assertEquals(1, history.conditionalUnseen(FeatureKey.IP_COUNTRY, "FR"));
+        }
+
+        @Test
+        void asnAndBrowserAreLeavesOfTheirHierarchies() {
+                UserHistory.Builder builder = new UserHistory.Builder();
+                builder.addRow(row("ip-1", "asn-1", "DE", "ua-1", "browser-1", "os-1", "desktop", "25"));
+                builder.addRow(row("ip-2", "asn-1", "AT", "ua-2", "browser-1", "os-2", "mobile", "25"));
+                UserHistory history = builder.build(2);
+
+                assertEquals(1, history.conditionalUnseen(FeatureKey.IP_ASN, "asn-1"));
+                assertEquals(1, history.conditionalUnseen(FeatureKey.UA_BROWSER, "browser-1"));
+        }
+
+        @Test
+        void osUnseenCountsDistinctBrowsersWithinOs() {
+                UserHistory.Builder builder = new UserHistory.Builder();
+                builder.addRow(row("ip-1", "asn-1", "DE", "ua-1", "browser-1", "os-1", "desktop", "25"));
+                builder.addRow(row("ip-1", "asn-1", "DE", "ua-2", "browser-2", "os-1", "desktop", "25"));
+                builder.addRow(row("ip-1", "asn-1", "DE", "ua-3", "browser-1", "os-1", "desktop", "25"));
+                builder.addRow(row("ip-1", "asn-1", "DE", "ua-4", "browser-3", "os-2", "mobile", "25"));
+                UserHistory history = builder.build(4);
+
+                assertEquals(3, history.conditionalUnseen(FeatureKey.UA_OS, "os-1"));
+                assertEquals(2, history.conditionalUnseen(FeatureKey.UA_OS, "os-2"));
+        }
+
+        @Test
+        void deviceUnseenSumsDistinctOsAndBrowsersWithinDevice() {
+                UserHistory.Builder builder = new UserHistory.Builder();
+                builder.addRow(row("ip-1", "asn-1", "DE", "ua-1", "browser-1", "os-1", "desktop", "25"));
+                builder.addRow(row("ip-1", "asn-1", "DE", "ua-2", "browser-2", "os-1", "desktop", "25"));
+                builder.addRow(row("ip-1", "asn-1", "DE", "ua-3", "browser-1", "os-2", "desktop", "25"));
+                builder.addRow(row("ip-1", "asn-1", "DE", "ua-4", "browser-3", "os-3", "mobile", "25"));
+                UserHistory history = builder.build(4);
+
+                assertEquals(5, history.conditionalUnseen(FeatureKey.UA_DEVICE_TYPE, "desktop"));
+                assertEquals(3, history.conditionalUnseen(FeatureKey.UA_DEVICE_TYPE, "mobile"));
+        }
+
+        @Test
+        void topLevelUnseenIsUnaffectedByNestingEdges() {
+                UserHistory.Builder builder = new UserHistory.Builder();
+                builder.addRow(row("ip-1", "asn-1", "DE", "ua-1", "browser-1", "os-1", "desktop", "25"));
+                builder.addRow(row("ip-1", "asn-2", "AT", "ua-1", "browser-2", "os-2", "mobile", "25"));
+                UserHistory history = builder.build(2);
+
+                assertEquals(5, history.conditionalUnseen(FeatureKey.IP_ADDRESS, "ip-1"));
+                assertEquals(7, history.conditionalUnseen(FeatureKey.UA_STRING, "ua-1"));
+        }
+
+        @Test
+        void nestingEdgeCountsPairsPerGroup() {
+                UserHistory.Builder builder = new UserHistory.Builder();
+                builder.addRow(row("ip-1", "asn-1", "DE", "ua-1", "browser-1", "os-1", "desktop", "25"));
+                builder.addRow(row("ip-2", "asn-1", "DE", "ua-1", "browser-1", "os-1", "desktop", "25"));
+                builder.addRow(row("ip-3", "asn-2", "DE", "ua-1", "browser-2", "os-1", "desktop", "25"));
+                UserHistory history = builder.build(3);
+
+                assertEquals(2, history.countEdgeCountPerParentValue(StatEdge.ASN_GIVEN_COUNTRY, "DE", "asn-1"));
+                assertEquals(1, history.countEdgeCountPerParentValue(StatEdge.ASN_GIVEN_COUNTRY, "DE", "asn-2"));
+                assertEquals(2, history.countEdgeCountPerParentValue(StatEdge.BROWSER_GIVEN_OS, "os-1", "browser-1"));
+                assertEquals(3, history.countEdgeCountPerParentValue(StatEdge.OS_GIVEN_DEVICE, "desktop", "os-1"));
+                assertEquals(1, history.countEdgeCountPerParentValue(StatEdge.BROWSER_GIVEN_DEVICE, "desktop",
+                                "browser-2"));
+        }
+
+        @Test
+        void unresolvedAsnIsNotCountedWithinCountry() {
+                UserHistory.Builder builder = new UserHistory.Builder();
+                builder.addRow(row("ip-1", FeatureValues.UNRESOLVED, "DE", "ua-1", "browser-1", "os-1", "desktop",
+                                "25"));
+                builder.addRow(row("ip-2", "asn-1", "DE", "ua-1", "browser-1", "os-1", "desktop", "25"));
+                UserHistory history = builder.build(2);
+
+                assertEquals(2, history.conditionalUnseen(FeatureKey.IP_COUNTRY, "DE"));
+                assertEquals(0, history.countEdgeCountPerParentValue(StatEdge.ASN_GIVEN_COUNTRY, "DE",
+                                FeatureValues.UNRESOLVED));
+        }
+
+        @Test
+        void unresolvedGroupingCollectsNoNestedChildren() {
+                UserHistory.Builder builder = new UserHistory.Builder();
+                builder.addRow(row("ip-1", "asn-1", FeatureValues.UNRESOLVED, "ua-1", "browser-1",
+                                FeatureValues.UNRESOLVED, "desktop", "25"));
+                UserHistory history = builder.build(1);
+
+                assertEquals(0, history.distinctChildrenPerParentValue(StatEdge.ASN_GIVEN_COUNTRY,
+                                FeatureValues.UNRESOLVED));
+                assertEquals(0, history.distinctChildrenPerParentValue(StatEdge.BROWSER_GIVEN_OS,
+                                FeatureValues.UNRESOLVED));
+                assertEquals(1, history.conditionalUnseen(FeatureKey.IP_COUNTRY, FeatureValues.UNRESOLVED));
+                assertEquals(2, history.conditionalUnseen(FeatureKey.UA_DEVICE_TYPE, "desktop"));
+        }
+
+        @Test
+        void pairCountNeverExceedsGroupCount() {
+                UserHistory.Builder builder = new UserHistory.Builder();
+                String[][] values = {
+                                { "ip-1", "asn-1", "DE" }, { "ip-1", "asn-1", "DE" }, { "ip-2", "asn-1", "AT" },
+                                { "ip-3", "asn-2", "DE" }, { "ip-1", FeatureValues.UNRESOLVED, "DE" },
+                                { FeatureValues.UNRESOLVED, "asn-2", FeatureValues.UNRESOLVED } };
+                for (String[] v : values) {
+                        builder.addRow(row(v[0], v[1], v[2], "ua-1", "browser-1", "os-1", "desktop", "25"));
+                }
+                UserHistory history = builder.build(values.length);
+
+                for (String ip : new String[] { "ip-1", "ip-2", "ip-3" }) {
+                        for (String asn : new String[] { "asn-1", "asn-2" }) {
+                                long pair = history.countEdgeCountPerParentValue(StatEdge.ASN_GIVEN_IP, ip, asn);
+                                long group = history.countValueFrequencyInUserHistory(FeatureKey.IP_ASN, asn);
+                                assertTrue(pair <= group, ip + "/" + asn + ": " + pair + " > " + group);
+                        }
+                        for (String country : new String[] { "DE", "AT" }) {
+                                long pair = history.countEdgeCountPerParentValue(StatEdge.COUNTRY_GIVEN_IP, ip,
+                                                country);
+                                long group = history.countValueFrequencyInUserHistory(FeatureKey.IP_COUNTRY, country);
+                                assertTrue(pair <= group, ip + "/" + country + ": " + pair + " > " + group);
+                        }
+                }
         }
 
         private static Map<FeatureKey, String> fullRow(String ip) {

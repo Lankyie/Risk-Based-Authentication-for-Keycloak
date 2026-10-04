@@ -36,43 +36,6 @@ class StatEdgeTest {
     }
 
     @Test
-    void conditionalEdgesFormAStarNotAChain() {
-        Set<FeatureKey> parents = EnumSet.noneOf(FeatureKey.class);
-
-        for (StatEdge edge : StatEdge.values()) {
-            if (!edge.isMarginal()) {
-                parents.add(edge.parent());
-            }
-        }
-
-        assertEquals(
-                EnumSet.of(
-                        FeatureKey.IP_ADDRESS,
-                        FeatureKey.UA_STRING),
-                parents);
-    }
-
-    @Test
-    void noParentIsAlsoAChildOfAConditionalEdge() {
-        Set<FeatureKey> parents = EnumSet.noneOf(FeatureKey.class);
-
-        Set<FeatureKey> children = EnumSet.noneOf(FeatureKey.class);
-
-        for (StatEdge edge : StatEdge.values()) {
-            if (!edge.isMarginal()) {
-                parents.add(edge.parent());
-                children.add(edge.child());
-            }
-        }
-
-        for (FeatureKey parent : parents) {
-            assertFalse(
-                    children.contains(parent),
-                    parent + " is both parent and child");
-        }
-    }
-
-    @Test
     void ipHasTwoChildEdgesAndUaHasThree() {
         Map<FeatureKey, Integer> counts = new EnumMap<>(FeatureKey.class);
 
@@ -255,6 +218,85 @@ class StatEdgeTest {
         assertEquals(
                 FeatureValues.UNRESOLVED,
                 StatEdge.OS_GIVEN_UA.parentValue(features));
+    }
+
+    @Test
+    void conditionalEdgeParentsAreTopFeaturesOrGroupings() {
+        Set<FeatureKey> parents = EnumSet.noneOf(FeatureKey.class);
+        for (StatEdge edge : StatEdge.values()) {
+            if (!edge.isMarginal()) {
+                parents.add(edge.parent());
+            }
+        }
+        assertEquals(EnumSet.of(FeatureKey.IP_ADDRESS, FeatureKey.IP_COUNTRY, FeatureKey.UA_STRING,
+                FeatureKey.UA_OS, FeatureKey.UA_DEVICE_TYPE), parents);
+    }
+
+    @Test
+    void nestingEdgesAreExactlyTheContainmentHierarchy() {
+        Set<String> nesting = new HashSet<>();
+        for (StatEdge edge : StatEdge.values()) {
+            if (edge.isMarginal() || edge.parent() == FeatureKey.IP_ADDRESS || edge.parent() == FeatureKey.UA_STRING) {
+                continue;
+            }
+            nesting.add(edge.parent() + "->" + edge.child());
+        }
+        assertEquals(Set.of(
+                "IP_COUNTRY->IP_ASN",
+                "UA_OS->UA_BROWSER",
+                "UA_DEVICE_TYPE->UA_OS",
+                "UA_DEVICE_TYPE->UA_BROWSER"), nesting);
+    }
+
+    @Test
+    void topLevelFeaturesAreNeverChildren() {
+        for (StatEdge edge : StatEdge.values()) {
+            if (edge.isMarginal()) {
+                continue;
+            }
+            assertNotEquals(FeatureKey.IP_ADDRESS, edge.child(), edge.name());
+            assertNotEquals(FeatureKey.UA_STRING, edge.child(), edge.name());
+        }
+    }
+
+    @Test
+    void everyNestedGroupingIsAlsoASubfeatureOfATopFeature() {
+        Set<FeatureKey> topChildren = EnumSet.noneOf(FeatureKey.class);
+        for (StatEdge edge : StatEdge.values()) {
+            if (!edge.isMarginal()
+                    && (edge.parent() == FeatureKey.IP_ADDRESS || edge.parent() == FeatureKey.UA_STRING)) {
+                topChildren.add(edge.child());
+            }
+        }
+        for (StatEdge edge : StatEdge.values()) {
+            if (edge.isMarginal()) {
+                continue;
+            }
+            assertTrue(topChildren.contains(edge.child()), edge.name() + " points to " + edge.child()
+                    + ", which is not a subfeature of any top-level feature");
+        }
+    }
+
+    @Test
+    void conditionalEdgesAreAcyclic() {
+        for (FeatureKey start : FeatureKey.values()) {
+            assertFalse(reaches(start, start, EnumSet.noneOf(FeatureKey.class)), "cycle through " + start);
+        }
+    }
+
+    private static boolean reaches(FeatureKey from, FeatureKey target, Set<FeatureKey> visited) {
+        for (StatEdge edge : StatEdge.values()) {
+            if (edge.isMarginal() || edge.parent() != from) {
+                continue;
+            }
+            if (edge.child() == target) {
+                return true;
+            }
+            if (visited.add(edge.child()) && reaches(edge.child(), target, visited)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static FeatureValues features(

@@ -6,6 +6,7 @@ import java.net.UnknownHostException;
 import java.time.Instant;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
@@ -26,15 +27,19 @@ import de.jlu.rba.geoIp.GeoIpComponent;
 import de.jlu.rba.model.EventMetadata;
 import de.jlu.rba.model.FeatureKey;
 import de.jlu.rba.model.FeatureValues;
+import de.jlu.rba.model.GlobalStats;
 import de.jlu.rba.model.LoginContext;
+import de.jlu.rba.model.RiskDecision;
 import de.jlu.rba.model.RiskScore;
 import de.jlu.rba.model.RttMeasurement;
 import de.jlu.rba.model.ScoringGate;
 import de.jlu.rba.model.ScoringModel;
 import de.jlu.rba.model.TofuMode;
+import de.jlu.rba.model.TofuPolicy;
 import de.jlu.rba.model.UserAgentFeatures;
 import de.jlu.rba.model.UserHistory;
 import de.jlu.rba.persistence.LoginContextCodec;
+import de.jlu.rba.persistence.RepositoryGlobalStats;
 import de.jlu.rba.persistence.StatRepository;
 import de.jlu.rba.rtt.RttMeasurementProvider;
 import de.jlu.rba.userAgent.UserAgentAnalyzer;
@@ -47,6 +52,7 @@ public class RbaAuthenticator implements Authenticator {
 
    private static final String HISTORY_WRITER_LISTENER = "rba-history-writer";
    private static final Set<String> WARNED_REALMS = ConcurrentHashMap.newKeySet();
+   public static final String DECISION_NOTE = "rba.decision";
 
    private final RbaFeatureExtractor featureExtractor;
    private final UserAgentAnalyzerComponent userAgentComponent;
@@ -54,24 +60,23 @@ public class RbaAuthenticator implements Authenticator {
    private final RttMeasurementProvider rttMeasurementProvider;
    private final boolean rttEnabled;
    private final ScoringModel scoringModel;
+   private final TofuPolicy tofuPolicy;
    private final int maxHistoryRows;
-   private final TofuMode tofuMode;
-   private final int tofuThreshold;
 
    public RbaAuthenticator(RbaFeatureExtractor featureExtractor, UserAgentAnalyzerComponent userAgentComponent,
          GeoIpComponent geoIpComponent, RttMeasurementProvider rttMeasurementProvider, boolean rttEnabled,
-         ScoringModel scoringModel,
-         int maxHistoryRows,
-         TofuMode tofuMode, int tofuThreshold) {
+         ScoringModel scoringModel, TofuPolicy tofuPolicy, int maxHistoryRows) {
       this.featureExtractor = featureExtractor;
       this.userAgentComponent = userAgentComponent;
       this.geoIpComponent = geoIpComponent;
       this.rttMeasurementProvider = rttMeasurementProvider;
       this.rttEnabled = rttEnabled;
-      this.scoringModel = scoringModel;
+      this.scoringModel = Objects.requireNonNull(scoringModel, "Scoring model must not be null.");
+      this.tofuPolicy = Objects.requireNonNull(tofuPolicy, "TOFU policy must not be null.");
+      if (maxHistoryRows <= 0) {
+         throw new IllegalArgumentException("max-history-rows must be positive, got " + maxHistoryRows);
+      }
       this.maxHistoryRows = maxHistoryRows;
-      this.tofuMode = tofuMode;
-      this.tofuThreshold = tofuThreshold;
    }
 
    @Override
@@ -132,7 +137,7 @@ public class RbaAuthenticator implements Authenticator {
                .filter(feature -> !loginContext.features().values().keySet().contains(feature))
                .collect(Collectors.toSet());
 
-               throw new IllegalStateException("RBA: feature map is missing weighted features: " + missing);
+         throw new IllegalStateException("RBA: feature map is missing weighted features: " + missing);
       }
 
       EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
@@ -153,7 +158,7 @@ public class RbaAuthenticator implements Authenticator {
       logger.debugf("RBA history load: user_total=%d in %d ms", history.totalLogins(),
             (System.nanoTime() - start) / 1_000_000);
 
-      TofuMode mode = history.totalLogins() < tofuThreshold ? tofuMode : TofuMode.OFF;
+      TofuMode mode = tofuPolicy.modeFor(history);
       markMode(context, mode);
 
       if (mode == TofuMode.LOG_ONLY) {
@@ -162,12 +167,32 @@ public class RbaAuthenticator implements Authenticator {
          return;
       }
 
-      RiskScore riskScore = scoringModel.engine().score(loginContext, history);
+      ScoringModel model = mode == TofuMode.SIMPLE ? tofuPolicy.scoringModel() : scoringModel;
+      GlobalStats globalStats = new RepositoryGlobalStats(repository, realmId);
 
-      markForHistory(context, loginContext);
+      RiskDecision decision;
+      double scoreValue;
+      try {
+         RiskScore riskScore = model.engine().score(loginContext, history, globalStats);
+         scoreValue = riskScore.value();
+         decision = model.thresholds().decide(riskScore);
+      } catch (IllegalStateException e) {
+         logger.errorf(e, "RBA scoring failed for realm=%s user=%s. Failing semi-closed by requiring MFA.", realmId, userId);
+         scoreValue = Double.NaN;
+         decision = RiskDecision.MFA;
+      }
 
-      logger.debugf("RBA-Audit -> mode=%s user_total=%d ctx=%s", mode, history.totalLogins(), loginContext);
-      context.success();
+      logger.debugf("RBA-Audit -> mode=%s decision=%s score=%.6f user_rows=%d ctx=%s", mode, decision, scoreValue,
+            history.loadedRows(), loginContext);
+      context.getAuthenticationSession().setAuthNote(DECISION_NOTE, decision.name());
+
+      switch (decision) {
+         case REJECT -> context.failure(AuthenticationFlowError.ACCESS_DENIED);
+         case MFA, ALLOW -> {
+            markForHistory(context, loginContext);
+            context.success();
+         }
+      }
    }
 
    private void markForHistory(AuthenticationFlowContext context, LoginContext loginContext) {
@@ -212,7 +237,7 @@ public class RbaAuthenticator implements Authenticator {
       boolean configured = realm.getEventsListenersStream().anyMatch(HISTORY_WRITER_LISTENER::equals);
       if (!configured && WARNED_REALMS.add(realmId)) {
          logger.warnf(
-               "RBA histiry writer listener '%s' is not configured for realm %s. RBA login history will not be collected.",
+               "RBA history writer listener '%s' is not configured for realm %s. RBA login history will not be collected.",
                HISTORY_WRITER_LISTENER, realmId);
       }
    }

@@ -36,9 +36,7 @@ public class StatRepository {
                 this.maxHistoryRows = maxHistoryRows;
         }
 
-        public long conditionalUnseen(String realmId, FeatureKey parent, String parentRawValue) {
-                String parentValue = parent.toAggregateValue(parentRawValue);
-
+        public long conditionalUnseen(String realmId, FeatureKey parent, String parentAggregateValue) {
                 Object result = em.createNativeQuery(
                                 "SELECT COALESCE(SUM(DISTINCT_CHILD_CNT), 0) + 1"
                                                 + " FROM RBA_STAT_PARENT"
@@ -46,14 +44,13 @@ public class StatRepository {
                                                 + " AND PARENT_VALUE = :parentValue")
                                 .setParameter("realmId", realmId)
                                 .setParameter("parentFeature", parent.getKey())
-                                .setParameter("parentValue", parentValue)
+                                .setParameter("parentValue", parentAggregateValue)
                                 .getSingleResult();
                 return toLong(result);
         }
 
-        public long nodeCount(String realmId, StatEdge edge, String parentRawValue, String childRawValue) {
-                String parentValue = edge.isMarginal() ? StatEdge.ROOT : edge.parent().toAggregateValue(parentRawValue);
-                String childValue = edge.child().toAggregateValue(childRawValue);
+        public long nodeCount(String realmId, StatEdge edge, String parentAggregateValue, String childAggregateValue) {
+                String parentValue = edge.isMarginal() ? StatEdge.ROOT : parentAggregateValue;
 
                 Object result = em.createNativeQuery(
                                 "SELECT COALESCE(MAX(CNT), 0) FROM RBA_STAT_NODE"
@@ -64,13 +61,13 @@ public class StatRepository {
                                 .setParameter("parentFeature", edge.parentDiscriminator())
                                 .setParameter("parentValue", parentValue)
                                 .setParameter("childFeature", edge.child().getKey())
-                                .setParameter("childValue", childValue)
+                                .setParameter("childValue", childAggregateValue)
                                 .getSingleResult();
                 return toLong(result);
         }
 
-        public long parentTotal(String realmId, StatEdge edge, String parentRawValue) {
-                String parentValue = edge.isMarginal() ? StatEdge.ROOT : edge.parent().toAggregateValue(parentRawValue);
+        public long parentTotal(String realmId, StatEdge edge, String parentAggregateValue) {
+                String parentValue = edge.isMarginal() ? StatEdge.ROOT : parentAggregateValue;
 
                 Object result = em.createNativeQuery(
                                 "SELECT COALESCE(MAX(TOTAL_CNT), 0) FROM RBA_STAT_PARENT"
@@ -90,6 +87,10 @@ public class StatRepository {
 
         public long globalObservations(String realmId, FeatureKey feature) {
                 return globalValue(realmId, feature.getGlobalObservationCountColumn());
+        }
+
+        public long count(String realmId, FeatureKey key, String aggregateValue) {
+                return nodeCount(realmId, marginalEdge(key), StatEdge.ROOT, aggregateValue);
         }
 
         public long numUsers(String realmId) {
@@ -195,5 +196,14 @@ public class StatRepository {
 
         private static long toLong(Object value) {
                 return value == null ? 0L : ((Number) value).longValue();
+        }
+
+        private static StatEdge marginalEdge (FeatureKey key) {
+                for (StatEdge edge : StatEdge.values()) {
+                        if (edge.isMarginal() && edge.child() == key) {
+                                return edge;
+                        }
+                }
+                throw new IllegalArgumentException("No marginal StatEdge for feature ");
         }
 }

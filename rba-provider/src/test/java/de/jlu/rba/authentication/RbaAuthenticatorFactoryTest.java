@@ -13,13 +13,14 @@ import org.keycloak.models.KeycloakSession;
 
 import de.jlu.rba.TestConfigScope;
 import de.jlu.rba.model.TofuMode;
+import de.jlu.rba.model.TofuPolicy;
 
 class RbaAuthenticatorFactoryTest {
 
         private static final String MAX_HISTORY_ROWS = "max-history-rows";
         private static final String TOFU_THRESHOLD = "tofu-threshold";
         private static final String TOFU_MODE = "tofu-mode";
-        private static final String GEOIP_INTERVAL = "geoip-interval-minutes";
+        private static final String GEOIP_INTERVAL = "geoip-reload-interval-minutes";
         private static final String RTT_ENABLED = "rtt-enabled";
 
         @Test
@@ -75,7 +76,7 @@ class RbaAuthenticatorFactoryTest {
 
                 factory.init(new TestConfigScope());
 
-                assertEquals(12, getStaticInt("tofuThreshold"));
+                assertEquals(12, tofuPolicy().threshold());
         }
 
         @Test
@@ -85,7 +86,7 @@ class RbaAuthenticatorFactoryTest {
                 factory.init(new TestConfigScope()
                                 .withInt(TOFU_THRESHOLD, 1));
 
-                assertEquals(1, getStaticInt("tofuThreshold"));
+                assertEquals(1, tofuPolicy().threshold());
         }
 
         @Test
@@ -137,7 +138,7 @@ class RbaAuthenticatorFactoryTest {
                                                 .withInt(GEOIP_INTERVAL, 0)));
 
                 assertEquals(
-                                "RBA: geoip-interval-minutes must be positive, got 0",
+                                "RBA: geoip-reload-interval-minutes must be positive, got 0",
                                 exception.getMessage());
         }
 
@@ -151,7 +152,7 @@ class RbaAuthenticatorFactoryTest {
                                                 .withInt(GEOIP_INTERVAL, -1)));
 
                 assertEquals(
-                                "RBA: geoip-interval-minutes must be positive, got -1",
+                                "RBA: geoip-reload-interval-minutes must be positive, got -1",
                                 exception.getMessage());
         }
 
@@ -161,7 +162,7 @@ class RbaAuthenticatorFactoryTest {
 
                 factory.init(new TestConfigScope());
 
-                assertEquals(TofuMode.OFF, getStatic("tofuMode"));
+                assertEquals(TofuMode.OFF, tofuPolicy().mode());
         }
 
         @Test
@@ -171,7 +172,7 @@ class RbaAuthenticatorFactoryTest {
                 factory.init(new TestConfigScope()
                                 .with(TOFU_MODE, TofuMode.LOG_ONLY.name()));
 
-                assertEquals(TofuMode.LOG_ONLY, getStatic("tofuMode"));
+                assertEquals(TofuMode.LOG_ONLY, tofuPolicy().mode());
         }
 
         @Test
@@ -231,6 +232,14 @@ class RbaAuthenticatorFactoryTest {
                         return field.get(target);
                 } catch (ReflectiveOperationException e) {
                         throw new AssertionError("Could not read field: " + fieldName, e);
+                }
+        }
+
+        private static TofuPolicy tofuPolicy() {
+                try {
+                        return (TofuPolicy) getStatic("tofuPolicy");
+                } catch (Exception e) {
+                        throw new AssertionError("Could not read static field tofuPolicy", e);
                 }
         }
 }

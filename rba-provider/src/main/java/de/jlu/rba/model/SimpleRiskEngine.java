@@ -27,7 +27,7 @@ public final class SimpleRiskEngine implements RiskEngine {
     }
 
     @Override
-    public RiskScore score(LoginContext loginContext, UserHistory userHistory) {
+    public RiskScore score(LoginContext loginContext, UserHistory userHistory, GlobalStats globalStats) {
         Objects.requireNonNull(loginContext, "Login context must not be null.");
         Objects.requireNonNull(userHistory, "User history must not be null.");
 

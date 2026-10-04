@@ -1,6 +1,7 @@
 package de.jlu.rba.persistence;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
@@ -40,12 +41,6 @@ class StatRepositoryTest extends PersistenceTestBase {
     @Test
     void shouldSumDistinctChildCountsOverTwoIpEdges() {
         assertEquals(4, repository.conditionalUnseen("realm-a", FeatureKey.IP_ADDRESS, "ip-1"));
-    }
-
-    @Test
-    void shouldSumDistinctChildCountsOverThreeUaEdges() {
-        assertEquals(6, repository.conditionalUnseen("realm-a", FeatureKey.UA_STRING, "ua-2"));
-        assertEquals(4, repository.conditionalUnseen("realm-a", FeatureKey.UA_STRING, "ua-1"));
     }
 
     @Test
@@ -111,8 +106,101 @@ class StatRepositoryTest extends PersistenceTestBase {
     }
 
     @Test
-    void shouldFindNodeCountByRawUserAgentValue() {
-        assertEquals(3, repository.nodeCount("realm-a", StatEdge.UA_STRING_MARGINAL,
+    void shouldNotConvertRawUserAgentValues() {
+        assertEquals(0, repository.nodeCount("realm-a", StatEdge.UA_STRING_MARGINAL,
                 StatEdge.ROOT, LoginContextFixtures.UA_1));
+        assertEquals(1, repository.conditionalUnseen("realm-a", FeatureKey.UA_STRING, "ua-2"));
+    }
+
+    @Test
+    void shouldCountValuesViaMarginalEdge() {
+        assertEquals(3, repository.count("realm-a", FeatureKey.IP_ADDRESS, "ip-1"));
+        assertEquals(3, repository.count("realm-a", FeatureKey.UA_STRING, ua(LoginContextFixtures.UA_1)));
+        assertEquals(0, repository.count("realm-a", FeatureKey.IP_ADDRESS, "ip-never-seen"));
+        assertEquals(0, repository.count("realm-does-not-exist", FeatureKey.IP_ADDRESS, "ip-1"));
+    }
+
+    @Test
+    void shouldAgreeBetweenCountAndMarginalNodeCount() {
+        assertEquals(
+                repository.nodeCount("realm-a", StatEdge.IP_ADDRESS_MARGINAL, StatEdge.ROOT, "ip-1"),
+                repository.count("realm-a", FeatureKey.IP_ADDRESS, "ip-1"));
+    }
+
+    @Test
+    void shouldKeepCountsWithinGlobalObservations() {
+        long observations = repository.globalObservations("realm-a", FeatureKey.IP_ADDRESS);
+        assertTrue(observations <= repository.numGlobal("realm-a"),
+                "observations " + observations + " exceed numGlobal");
+        assertTrue(repository.count("realm-a", FeatureKey.IP_ADDRESS, "ip-1") <= observations,
+                "count exceeds observations " + observations);
+    }
+
+    @Test
+    void shouldNeverReportGlobalUnseenBelowConditionalUnseen() {
+        assertTrue(repository.globalUnseen("realm-a", FeatureKey.IP_ADDRESS) >= repository.conditionalUnseen("realm-a",
+                FeatureKey.IP_ADDRESS, "ip-1"));
+        assertTrue(repository.globalUnseen("realm-a", FeatureKey.UA_STRING) >= repository.conditionalUnseen("realm-a",
+                FeatureKey.UA_STRING, ua("ua-2")));
+    }
+
+    @Test
+    void shouldReturnOneGlobalUnseenForLeafFeatures() {
+        assertEquals(1, repository.globalUnseen("realm-a", FeatureKey.IP_ASN));
+        assertEquals(1, repository.globalUnseen("realm-a", FeatureKey.UA_BROWSER));
+    }
+
+    @Test
+    void shouldReturnOneGlobalUnseenForUnknownRealm() {
+        assertEquals(1, repository.globalUnseen("realm-does-not-exist", FeatureKey.IP_ADDRESS));
+    }
+
+    @Test
+    void shouldFailLoudlyForFeatureWithoutMarginalEdge() {
+        for (FeatureKey key : FeatureKey.values()) {
+            boolean hasMarginal = false;
+            for (StatEdge edge : StatEdge.values()) {
+                hasMarginal |= edge.isMarginal() && edge.child() == key;
+            }
+            if (!hasMarginal) {
+                assertThrows(IllegalArgumentException.class,
+                        () -> repository.count("realm-a", key, "anything"), "feature " + key);
+            }
+        }
+    }
+
+    @Test
+    void shouldRebuildNestingEdges() {
+        assertTrue(repository.nodeCount("realm-a", StatEdge.ASN_GIVEN_COUNTRY, "DE", "asn-1") >= 2,
+                "nesting edge ASN_GIVEN_COUNTRY was not rebuilt");
+        assertTrue(repository.conditionalUnseen("realm-a", FeatureKey.IP_COUNTRY, "DE") >= 2);
+    }
+
+    @Test
+    void shouldTreatLeafGroupingsAsUnseenOne() {
+        assertEquals(1, repository.conditionalUnseen("realm-a", FeatureKey.IP_ASN, "asn-1"));
+        assertEquals(1, repository.conditionalUnseen("realm-a", FeatureKey.IP_COUNTRY, "country-never-seen"));
+    }
+
+    @Test
+    void shouldKeepPairCountsWithinGroupCounts() {
+        long ipPair = repository.nodeCount("realm-a", StatEdge.ASN_GIVEN_IP, "ip-1", "asn-1");
+        long countryPair = repository.nodeCount("realm-a", StatEdge.ASN_GIVEN_COUNTRY, "DE", "asn-1");
+        long asnGroup = repository.count("realm-a", FeatureKey.IP_ASN, "asn-1");
+        long countryGroup = repository.count("realm-a", FeatureKey.IP_COUNTRY, "DE");
+
+        assertTrue(ipPair <= asnGroup, "ip pair " + ipPair + " exceeds asn group " + asnGroup);
+        assertTrue(countryPair <= asnGroup, "country pair " + countryPair + " exceeds asn group " + asnGroup);
+        assertTrue(countryPair <= countryGroup,
+                "country pair " + countryPair + " exceeds country group " + countryGroup);
+    }
+
+    @Test
+    void shouldLeaveTopLevelUnseenUnchangedByNestingEdges() {
+        assertEquals(4, repository.conditionalUnseen("realm-a", FeatureKey.IP_ADDRESS, "ip-1"));
+    }
+
+    private static String ua(String raw) {
+        return FeatureKey.UA_STRING.toAggregateValue(raw);
     }
 }

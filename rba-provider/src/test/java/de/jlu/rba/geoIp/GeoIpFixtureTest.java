@@ -4,9 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -106,6 +106,10 @@ class GeoIpFixtureTest {
 
       Scope configScope = mock(Scope.class);
 
+      when(configScope.get(anyString(), anyString())).thenAnswer(inv -> inv.getArgument(1));
+      when(configScope.getInt(anyString(), anyInt())).thenAnswer(inv -> inv.getArgument(1));
+      when(configScope.getBoolean(anyString(), anyBoolean())).thenAnswer(inv -> inv.getArgument(1));
+
       when(configScope.get(
             "country-db-path",
             "/opt/keycloak/data/geoip/GeoLite2-Country.mmdb"))
@@ -115,15 +119,6 @@ class GeoIpFixtureTest {
             "asn-db-path",
             "/opt/keycloak/data/geoip/GeoLite2-ASN.mmdb"))
             .thenReturn(corruptAsnFile.getAbsolutePath());
-
-      when(configScope.get(eq("risk-threshold-mfa"), anyString())).thenReturn("0.5");
-      when(configScope.get(eq("risk-threshold-reject-logins"), anyString())).thenReturn("0.8");
-
-      when(configScope.get("risk-threshold-reject-logins-activated"))
-            .thenReturn("true");
-
-      when(configScope.getInt(anyString(), anyInt()))
-            .thenAnswer(inv -> inv.getArgument(1));
 
       RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
 
