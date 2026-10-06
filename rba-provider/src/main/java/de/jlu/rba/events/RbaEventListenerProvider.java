@@ -1,8 +1,5 @@
 package de.jlu.rba.events;
 
-import java.beans.FeatureDescriptor;
-
-import org.checkerframework.checker.units.qual.s;
 import org.jboss.logging.Logger;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.events.Event;
@@ -23,7 +20,6 @@ import jakarta.persistence.EntityManager;
 public class RbaEventListenerProvider implements EventListenerProvider {
 
     public static final String FEATURES_NOTE = "rba.features";
-    public static final String MODE_NOTE = "rba.mode";
 
     private static final Logger logger = Logger.getLogger(RbaEventListenerProvider.class);
 

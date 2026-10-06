@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
@@ -29,6 +30,7 @@ import de.jlu.rba.model.FeatureKey;
 import de.jlu.rba.model.FeatureValues;
 import de.jlu.rba.model.GlobalStats;
 import de.jlu.rba.model.LoginContext;
+import de.jlu.rba.model.RbaOutcome;
 import de.jlu.rba.model.RiskDecision;
 import de.jlu.rba.model.RiskScore;
 import de.jlu.rba.model.RttMeasurement;
@@ -52,7 +54,11 @@ public class RbaAuthenticator implements Authenticator {
 
    private static final String HISTORY_WRITER_LISTENER = "rba-history-writer";
    private static final Set<String> WARNED_REALMS = ConcurrentHashMap.newKeySet();
+   private static final Set<String> EVENTS_DISABLED_WARNED_REALMS = ConcurrentHashMap.newKeySet();
    public static final String DECISION_NOTE = "rba.decision";
+   static final String OUTCOME_DETAIL = "rba-outcome";
+   static final String DECISION_DETAIL = "rba-decision";
+   static final String TOFU_MODE_DETAIL = "rba-tofu-mode";
 
    private final RbaFeatureExtractor featureExtractor;
    private final UserAgentAnalyzerComponent userAgentComponent;
@@ -87,6 +93,7 @@ public class RbaAuthenticator implements Authenticator {
       UserModel user = context.getUser();
 
       warnIfHistoryWriterMissing(realm);
+      warnIfEventStorageDisabled(realm);
 
       String rawIp = context.getConnection().getRemoteAddr();
       String rawUserAgent = featureExtractor.extractUserAgent(session);
@@ -117,8 +124,9 @@ public class RbaAuthenticator implements Authenticator {
 
       if (!gate.canScore()) {
          logger.debugf(
-               "Risk calculation bypassed due to systemic component failures: %s. Failing closed by denying login.",
-               gate.getFailures());
+               "RBA sources unavailable for realm=%s user=%s: %s. Failing closed by denying login.",
+               realmId, userId, gate.getFailures());
+         recordOutcome(context, RbaOutcome.SOURCE_UNAVAILABLE);
          context.failure(AuthenticationFlowError.INTERNAL_ERROR);
          return;
       }
@@ -144,6 +152,7 @@ public class RbaAuthenticator implements Authenticator {
       StatRepository repository = new StatRepository(em, maxHistoryRows);
       if (repository.window(realmId).isEmpty()) {
          logger.debugf("RBA statistics is empty for realm %s, history will be written without scoring.", realmId);
+         recordOutcome(context, RbaOutcome.WARMUP);
          markForHistory(context, loginContext);
          context.success();
          return;
@@ -158,36 +167,56 @@ public class RbaAuthenticator implements Authenticator {
       logger.debugf("RBA history load: user_total=%d in %d ms", history.totalLogins(),
             (System.nanoTime() - start) / 1_000_000);
 
-      TofuMode mode = tofuPolicy.modeFor(history);
-      markMode(context, mode);
-
-      if (mode == TofuMode.LOG_ONLY) {
-         markForHistory(context, loginContext);
-         context.success();
-         return;
-      }
-
-      ScoringModel model = mode == TofuMode.SIMPLE ? tofuPolicy.scoringModel() : scoringModel;
-      GlobalStats globalStats = new RepositoryGlobalStats(repository, realmId);
+      Optional<TofuMode> tofu = tofuPolicy.modeFor(history);
+      tofu.ifPresent(tofuMode -> context.getEvent().detail(TOFU_MODE_DETAIL, tofuMode.name()));
 
       RiskDecision decision;
-      double scoreValue;
-      try {
-         RiskScore riskScore = model.engine().score(loginContext, history, globalStats);
-         scoreValue = riskScore.value();
-         decision = model.thresholds().decide(riskScore);
-      } catch (IllegalStateException e) {
-         logger.errorf(e, "RBA scoring failed for realm=%s user=%s. Failing semi-closed by requiring MFA.", realmId, userId);
-         scoreValue = Double.NaN;
-         decision = RiskDecision.MFA;
+      RbaOutcome outcome;
+      double scoreValue = Double.NaN;
+
+      if (tofu.isPresent() && tofu.get() != TofuMode.SIMPLE) {
+         decision = tofu.get() == TofuMode.REQUIRE_MFA ? RiskDecision.MFA : RiskDecision.ALLOW;
+         outcome = RbaOutcome.TOFU;
+      } else {
+         ScoringModel model = tofu.isPresent() ? tofuPolicy.scoringModel() : scoringModel;
+         GlobalStats globalStats = new RepositoryGlobalStats(repository, realmId);
+
+         try {
+            RiskScore riskScore = model.engine().score(loginContext, history, globalStats);
+            scoreValue = riskScore.value();
+            decision = model.thresholds().decide(riskScore);
+            outcome = tofu.isPresent() ? RbaOutcome.TOFU : RbaOutcome.SCORED;
+         } catch (IllegalStateException e) {
+            logger.errorf(e, "RBA scoring failed for realm=%s user=%s. Failing semi-closed by requiring MFA.", realmId,
+                  userId);
+            scoreValue = Double.NaN;
+            decision = RiskDecision.MFA;
+            outcome = RbaOutcome.SCORING_FAILED;
+         }
       }
 
-      logger.debugf("RBA-Audit -> mode=%s decision=%s score=%.6f user_rows=%d ctx=%s", mode, decision, scoreValue,
-            history.loadedRows(), loginContext);
+      String tofuLabel = tofu.map(TofuMode::name).orElse("NONE");
+
+      recordOutcome(context, outcome);
+      context.getEvent().detail(DECISION_DETAIL, decision.name());
       context.getAuthenticationSession().setAuthNote(DECISION_NOTE, decision.name());
 
+      if (decision == RiskDecision.ALLOW) {
+         logger.debugf("RBA decision: realm=%s user=%s mode=%s outcome=%s decision=%s score=%.6f user_rows=%d", realmId,
+               userId, tofuLabel, outcome, decision, scoreValue, history.loadedRows());
+      } else {
+         logger.infof("RBA decision: realm=%s user=%s mode=%s outcome=%s decision=%s score=%.6f user_rows=%d", realmId,
+               userId, tofuLabel, outcome, decision, scoreValue, history.loadedRows());
+      }
+      logger.debugf("RBA context: realm=%s, user=%s, ctx=%s", realmId, userId, loginContext);
+
       switch (decision) {
-         case REJECT -> context.failure(AuthenticationFlowError.ACCESS_DENIED);
+         case REJECT -> {
+            logger.warnf("RBA rejected login for realm=%s user=%s: outcome=%s score=%.6f, mode=%s.", realmId, userId,
+                  outcome, scoreValue,
+                  tofuLabel);
+            context.failure(AuthenticationFlowError.ACCESS_DENIED);
+         }
          case MFA, ALLOW -> {
             markForHistory(context, loginContext);
             context.success();
@@ -198,10 +227,6 @@ public class RbaAuthenticator implements Authenticator {
    private void markForHistory(AuthenticationFlowContext context, LoginContext loginContext) {
       context.getAuthenticationSession().setUserSessionNote(RbaEventListenerProvider.FEATURES_NOTE,
             LoginContextCodec.encode(loginContext));
-   }
-
-   private void markMode(AuthenticationFlowContext context, TofuMode mode) {
-      context.getAuthenticationSession().setUserSessionNote(RbaEventListenerProvider.MODE_NOTE, mode.name());
    }
 
    static LoginContext assemble(String normalizedIp, String rawUserAgent, String browser, String os, String deviceType,
@@ -242,6 +267,20 @@ public class RbaAuthenticator implements Authenticator {
       }
    }
 
+   private void warnIfEventStorageDisabled(RealmModel realm) {
+      if (realm.isEventsEnabled()) {
+         return;
+      }
+
+      if (!EVENTS_DISABLED_WARNED_REALMS.add(realm.getId())) {
+         return;
+      }
+
+      logger.infof(
+            "Realm %s does not save events (Events > User events settings > Save events is off). rba-outcome and rba-decision are not queryable.",
+            realm.getName());
+   }
+
    private UserAgentFeatures resolveUserAgent(String rawUserAgent, ScoringGate gate) {
       if (!userAgentComponent.isAvailable()) {
          gate.record(userAgentComponent.source(), "UserAgentAnalyzer unavailable since startup.");
@@ -257,6 +296,10 @@ public class RbaAuthenticator implements Authenticator {
          gate.record(userAgentComponent.source(), "UserAgent analysis execution failed.");
          return UserAgentFeatures.unresolved();
       }
+   }
+
+   private static void recordOutcome(AuthenticationFlowContext context, RbaOutcome outcome) {
+      context.getEvent().detail(OUTCOME_DETAIL, outcome.name());
    }
 
    @Override

@@ -55,7 +55,10 @@ public final class ExtendRiskEngine implements RiskEngine {
                     "Global stats must not be negative: numGlobal=" + numGlobal + ", numUsers=" + numUsers);
         }
 
-        if (userRows == 0 || numGlobal == 0 || numUsers == 0) {
+        if (numUsers == 0 || numGlobal == 0) {
+            throw new IllegalStateException("Global stats must not be empty, scoring with ExtendRiskEngine not possible: numGlobal=" + numGlobal + ", numUsers=" + numUsers);
+        }
+        if (userRows == 0) {
             return new RiskScore(normalize(Double.POSITIVE_INFINITY));
         }
         if (userRows > numGlobal) {

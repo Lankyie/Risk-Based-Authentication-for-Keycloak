@@ -121,18 +121,6 @@ class ExtendRiskEngineTest {
     }
 
     @Test
-    void emptyGlobalHistoryIsMaximumRisk() {
-        assertEquals(1.0, ipOnly.score(context(knownAttempt()), history(userRows()),
-                new FakeGlobalStats(0, List.of())).value(), 0.0);
-    }
-
-    @Test
-    void zeroUsersIsMaximumRisk() {
-        assertEquals(1.0, ipOnly.score(context(knownAttempt()), history(userRows()),
-                new FakeGlobalStats(0, concat(userRows(), otherRows()))).value(), 0.0);
-    }
-
-    @Test
     void userHistoryLargerThanGlobalHistoryFailsLoudly() {
         List<Map<FeatureKey, String>> threeRows = concat(userRows(), List.of(row(IP_1, "asn-1", "DE")));
         assertThrows(IllegalStateException.class,
@@ -473,6 +461,30 @@ class ExtendRiskEngineTest {
         assertEquals(2, history.loadedRows());
         assertEquals(4, global.numGlobal());
         assertEquals(2, history.countValueFrequencyInUserHistory(FeatureKey.IP_ADDRESS, IP_1));
+    }
+
+    @Test
+    void zeroUsersIsRejected() {
+        IllegalStateException e = assertThrows(
+                IllegalStateException.class,
+                () -> ipOnly.score(
+                        context(knownAttempt()),
+                        history(userRows()),
+                        new FakeGlobalStats(0, concat(userRows(), otherRows()))));
+
+        assertTrue(e.getMessage().contains("numUsers=0"), e.getMessage());
+    }
+
+    @Test
+    void emptyGlobalHistoryIsRejected() {
+        IllegalStateException e = assertThrows(
+                IllegalStateException.class,
+                () -> ipOnly.score(
+                        context(knownAttempt()),
+                        history(List.of()),
+                        new FakeGlobalStats(1, List.of())));
+
+        assertTrue(e.getMessage().contains("numGlobal=0"), e.getMessage());
     }
 
     private static double knownLocalUa() {

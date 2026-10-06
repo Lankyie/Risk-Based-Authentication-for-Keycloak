@@ -28,7 +28,9 @@ import org.keycloak.models.RealmProvider;
 class StatRebuildTaskTest extends PersistenceTestBase {
 
         private static final int LOOKBACK_DAYS = 30;
-        private static final long REBUILD_INTERVAL_MS = 24 * 60 * 60 * 1000L;
+        private static final long REBUILD_INTERVAL_MS = 2 * 60 * 60 * 1000L;
+        private static final long FRESHNESS_THRESHOLD_MS = REBUILD_INTERVAL_MS / 2;
+        private static final long BELOW_THRESHOLD_MARGIN_MS = 60 * 1000L;
 
         private StatRebuildTask task;
 
@@ -47,8 +49,7 @@ class StatRebuildTaskTest extends PersistenceTestBase {
         @Test
         void shouldSkipFreshRealm() throws SQLException {
                 String realmId = "realm-fresh";
-                long now = Time.currentTimeMillis();
-                long freshTime = now - (2 * 3600 * 1000L);
+                long freshTime = Time.currentTimeMillis() - (FRESHNESS_THRESHOLD_MS / 2);
 
                 insertGlobalStat(realmId, freshTime);
 
@@ -63,10 +64,47 @@ class StatRebuildTaskTest extends PersistenceTestBase {
         }
 
         @Test
+        void shouldSkipRealmJustBelowFreshnessThreshold() throws SQLException {
+                String realmId = "realm-below-threshold";
+                long windowEnd = Time.currentTimeMillis() - FRESHNESS_THRESHOLD_MS + BELOW_THRESHOLD_MARGIN_MS;
+
+                insertHistory(realmId, "user-1");
+                insertGlobalStat(realmId, windowEnd);
+
+                KeycloakSession session = createMockSession(realmId);
+
+                task.run(session);
+
+                assertEquals(
+                                windowEnd,
+                                getWindowEnd(realmId),
+                                "Realm knapp unter der Freshness-Schwelle muss übersprungen werden.");
+        }
+
+        @Test
+        void shouldRebuildRealmAtFreshnessThreshold() throws SQLException {
+                String realmId = "realm-at-threshold";
+                long windowEnd = Time.currentTimeMillis() - FRESHNESS_THRESHOLD_MS;
+
+                insertHistory(realmId, "user-1");
+                insertGlobalStat(realmId, windowEnd);
+
+                KeycloakSession session = createMockSession(realmId);
+
+                task.run(session);
+
+                Long newWindowEnd = getWindowEnd(realmId);
+
+                assertNotNull(newWindowEnd);
+                assertTrue(
+                                newWindowEnd > windowEnd,
+                                "Realm an der Freshness-Schwelle muss neu gerechnet werden.");
+        }
+
+        @Test
         void shouldRebuildStaleRealm() throws SQLException {
                 String realmId = "realm-stale";
-                long now = Time.currentTimeMillis();
-                long staleTime = now - (15 * 3600 * 1000L);
+                long staleTime = Time.currentTimeMillis() - (15 * 3600 * 1000L);
 
                 insertHistory(realmId, "user-1");
                 insertGlobalStat(realmId, staleTime);
@@ -104,7 +142,7 @@ class StatRebuildTaskTest extends PersistenceTestBase {
                 String staleRealm = "realm-stale";
 
                 long now = Time.currentTimeMillis();
-                long freshTime = now - (1 * 3600 * 1000L);
+                long freshTime = now - (FRESHNESS_THRESHOLD_MS / 2);
                 long staleTime = now - (20 * 3600 * 1000L);
 
                 insertHistory(freshRealm, "user-fresh");

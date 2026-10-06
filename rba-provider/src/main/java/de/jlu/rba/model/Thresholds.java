@@ -27,6 +27,10 @@ public record Thresholds(double mfaThreshold, double rejectThreshold, boolean re
         return value;
     }
 
+    public static Thresholds mfaOnly(double mfaThreshold) {
+        return new Thresholds(mfaThreshold, 1.0, false);
+    }
+
     public RiskDecision decide(RiskScore score) {
         Objects.requireNonNull(score, "Risk Score must not be null.");
         double value = score.value();

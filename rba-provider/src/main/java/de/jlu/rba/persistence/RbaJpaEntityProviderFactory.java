@@ -17,10 +17,10 @@ public class RbaJpaEntityProviderFactory implements JpaEntityProviderFactory {
     static final String ID = "rba-entity-provider";
 
     private static final int DEFAULT_LOOKBACK_DAYS = 1780;
-    private static final int DEFAULT_REBUILD_INTERVAL_MINUTES = 24 * 60;
+    private static final int DEFAULT_REBUILD_INTERVAL_MINUTES = 120;
 
     private static final int DEFAULT_RETENTION_MARGIN_DAYS = 1;
-    private static final int DEFAULT_RETENTION_INTERVAL_MINUTES = 30 * 24 * 60;
+    private static final int DEFAULT_RETENTION_INTERVAL_MINUTES = 2 * 60;
 
     private static final int MIN_REBUILD_INTERVAL_MINUTES = 3;
 

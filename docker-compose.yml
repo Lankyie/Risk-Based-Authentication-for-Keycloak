@@ -21,7 +21,7 @@ services:
       db:
         condition: service_healthy
       geoipupdate:
-        condition: service_healthy
+        condition: service_started
     environment:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}

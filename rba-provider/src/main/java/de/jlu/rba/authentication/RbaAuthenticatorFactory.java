@@ -112,7 +112,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
             logger.infof("RttMeasurement initialized with %d ms at most per round.", RTT_MAX_PLAUSIBLE_MS);
         } else {
             rttMeasurementProvider = null;
-            logger.info(("RTT measurement disabled."));
+            logger.info("RTT measurement disabled.");
         }
 
         int geoIpReloadIntervalMinutes = config.getInt(GEOIP_RELOAD_INTERVAL_MINUTES,
@@ -148,14 +148,14 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
         if (tofuThreshold <= 0) {
             throw new IllegalStateException("RBA: " + TOFU_THRESHOLD + " must be positive, got " + tofuThreshold);
         }
-        TofuMode tofuMode = parseTofuMode(config.get(TOFU_MODE, TofuMode.OFF.name()));
+        TofuMode tofuMode = parseTofuMode(config.get(TOFU_MODE, TofuMode.LOG_AND_ALLOW.name()));
 
         FeatureWeightings weightings = FeatureWeightingsFactory.defaultWeightings(rttEnabled);
         RiskEngine engine = createEngine(config, SCORING_ENGINE, DEFAULT_SCORING_ENGINE, weightings);
 
         scoringModel = new ScoringModel(engine, readThresholds(config, ""), weightings);
         tofuPolicy = new TofuPolicy(tofuMode, tofuThreshold,
-                new ScoringModel(new SimpleRiskEngine(weightings), readThresholds(config, TOFU_PREFIX), weightings));
+                new ScoringModel(new SimpleRiskEngine(weightings), readTofuThresholds(config), weightings));
     }
 
     @Override
@@ -189,7 +189,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
 
     @Override
     public boolean isConfigurable() {
-        return true;
+        return false;
     }
 
     @Override
@@ -221,7 +221,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
         try {
             return TofuMode.valueOf(raw.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("RBA: unknown " + TOFU_MODE + " '" + raw + "', expected one of "
+            throw new IllegalStateException("RBA: unknown " + TOFU_MODE + " '" + raw + "', expected one of "
                     + Arrays.toString(TofuMode.values()), e);
         }
     }
@@ -243,9 +243,12 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
     }
 
     private static Thresholds readThresholds(Scope config, String prefix) {
-        boolean rejectActivated = config.getBoolean(prefix + RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED, DEFAULT_RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED);
+        boolean rejectActivated = config.getBoolean(prefix + RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED,
+                DEFAULT_RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED);
         double mfa = readThreshold(config, prefix + RISK_THRESHOLD_MFA, DEFAULT_RISK_THRESHOLD_MFA);
-        double reject = rejectActivated ? readThreshold(config, prefix + RISK_THRESHOLD_REJECT_LOGINS, DEFAULT_RISK_THRESHOLD_REJECT_LOGINS) : DEFAULT_RISK_THRESHOLD_REJECT_LOGINS;
+        double reject = rejectActivated
+                ? readThreshold(config, prefix + RISK_THRESHOLD_REJECT_LOGINS, DEFAULT_RISK_THRESHOLD_REJECT_LOGINS)
+                : DEFAULT_RISK_THRESHOLD_REJECT_LOGINS;
 
         try {
             return new Thresholds(mfa, reject, rejectActivated);
@@ -254,17 +257,33 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
         }
     }
 
+    static Thresholds readTofuThresholds(Scope config) {
+        for (String ignored : List.of(TOFU_PREFIX + RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED,
+                TOFU_PREFIX + RISK_THRESHOLD_REJECT_LOGINS)) {
+            if (config.get(ignored) != null) {
+                logger.warnf(
+                        "RBA: '%s' is ignored. The TOFU model scores on {0, 0.5, 1} and never rejects: a regular user on a new device from a new network already reaches 1.0.",
+                        ignored);
+            }
+        }
+
+        double mfa = readThreshold(config, TOFU_PREFIX + RISK_THRESHOLD_MFA, DEFAULT_RISK_THRESHOLD_MFA);
+        try {
+            return Thresholds.mfaOnly(mfa);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("RBA: invalid " + TOFU_PREFIX + "risk thresholds: " + e.getMessage(), e);
+        }
+    }
+
     private static double readThreshold(Scope config, String key, double defaultValue) {
         String raw = config.get(key, String.valueOf(defaultValue));
-        if (raw == null) {
-            throw new IllegalStateException("RBA: " + key + " must not be null.");
-        }
 
         double value;
         try {
             value = Double.parseDouble(raw.trim());
         } catch (NumberFormatException e) {
-            throw new IllegalStateException("RBA: " + key + " must be a valid number between " + Thresholds.MIN + " and " + Thresholds.MAX + ", got " + raw, e);
+            throw new IllegalStateException("RBA: " + key + " must be a valid number between " + Thresholds.MIN
+                    + " and " + Thresholds.MAX + ", got " + raw, e);
         }
         try {
             return Thresholds.requireInRange("RBA: " + key, value);

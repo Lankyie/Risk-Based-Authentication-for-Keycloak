@@ -162,7 +162,7 @@ class RbaAuthenticatorFactoryTest {
 
                 factory.init(new TestConfigScope());
 
-                assertEquals(TofuMode.OFF, tofuPolicy().mode());
+                assertEquals(TofuMode.LOG_AND_ALLOW, tofuPolicy().mode());
         }
 
         @Test
@@ -170,9 +170,9 @@ class RbaAuthenticatorFactoryTest {
                 RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
 
                 factory.init(new TestConfigScope()
-                                .with(TOFU_MODE, TofuMode.LOG_ONLY.name()));
+                                .with(TOFU_MODE, TofuMode.LOG_AND_ALLOW.name()));
 
-                assertEquals(TofuMode.LOG_ONLY, tofuPolicy().mode());
+                assertEquals(TofuMode.LOG_AND_ALLOW, tofuPolicy().mode());
         }
 
         @Test
