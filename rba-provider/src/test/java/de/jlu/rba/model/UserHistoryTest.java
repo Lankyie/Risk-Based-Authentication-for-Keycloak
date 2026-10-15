@@ -288,6 +288,95 @@ class UserHistoryTest {
                 }
         }
 
+        @Test
+        void distinctIsZeroWhenFeatureHasNoResolvedValues() {
+                UserHistory.Builder builder = new UserHistory.Builder();
+                builder.addRow(fullRow(FeatureValues.UNRESOLVED));
+                builder.addRow(fullRow(FeatureValues.UNRESOLVED));
+
+                UserHistory history = builder.build(2);
+
+                assertEquals(0L, history.distinct(FeatureKey.IP_ADDRESS));
+        }
+
+        @Test
+        void distinctCountsUniqueValuesWithoutAddingOne() {
+                UserHistory.Builder builder = new UserHistory.Builder();
+
+                builder.addRow(fullRow("ip-1"));
+                builder.addRow(fullRow("ip-2"));
+                builder.addRow(fullRow("ip-3"));
+
+                UserHistory history = builder.build(3);
+
+                assertEquals(3L, history.distinct(FeatureKey.IP_ADDRESS));
+        }
+
+        @Test
+        void distinctDoesNotCountDuplicateObservations() {
+                UserHistory.Builder builder = new UserHistory.Builder();
+
+                builder.addRow(fullRow("ip-1"));
+                builder.addRow(fullRow("ip-1"));
+                builder.addRow(fullRow("ip-1"));
+                builder.addRow(fullRow("ip-2"));
+
+                UserHistory history = builder.build(4);
+
+                assertEquals(2L, history.distinct(FeatureKey.IP_ADDRESS));
+        }
+
+        @Test
+        void distinctExcludesUnresolvedValues() {
+                UserHistory.Builder builder = new UserHistory.Builder();
+
+                builder.addRow(fullRow("ip-1"));
+                builder.addRow(fullRow(FeatureValues.UNRESOLVED));
+                builder.addRow(fullRow("ip-2"));
+                builder.addRow(fullRow(FeatureValues.UNRESOLVED));
+
+                UserHistory history = builder.build(4);
+
+                assertEquals(2L, history.distinct(FeatureKey.IP_ADDRESS));
+        }
+
+        @Test
+        void distinctIsIndependentForEachFeature() {
+                UserHistory.Builder builder = new UserHistory.Builder();
+
+                builder.addRow(row(
+                                "ip-1", "asn-1", "DE", "ua-1",
+                                "browser-1", "os-1", "desktop", "25"));
+
+                builder.addRow(row(
+                                "ip-2", "asn-1", "DE", "ua-2",
+                                "browser-1", "os-1", "desktop", "25"));
+
+                builder.addRow(row(
+                                "ip-3", "asn-2", "AT", "ua-2",
+                                "browser-2", "os-2", "mobile", "50"));
+
+                UserHistory history = builder.build(3);
+
+                assertEquals(3L, history.distinct(FeatureKey.IP_ADDRESS));
+                assertEquals(2L, history.distinct(FeatureKey.IP_ASN));
+                assertEquals(2L, history.distinct(FeatureKey.IP_COUNTRY));
+                assertEquals(2L, history.distinct(FeatureKey.UA_STRING));
+                assertEquals(2L, history.distinct(FeatureKey.UA_BROWSER));
+                assertEquals(2L, history.distinct(FeatureKey.UA_OS));
+                assertEquals(2L, history.distinct(FeatureKey.UA_DEVICE_TYPE));
+                assertEquals(2L, history.distinct(FeatureKey.RTT_BUCKET));
+        }
+
+        @Test
+        void emptyHistoryHasZeroDistinctValuesForEveryFeature() {
+                UserHistory history = UserHistory.empty();
+
+                for (FeatureKey key : FeatureKey.values()) {
+                        assertEquals(0L, history.distinct(key), key.name());
+                }
+        }
+
         private static Map<FeatureKey, String> fullRow(String ip) {
                 return row(
                                 ip,

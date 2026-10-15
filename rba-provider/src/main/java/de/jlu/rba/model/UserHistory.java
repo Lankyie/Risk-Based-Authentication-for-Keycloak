@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 public final class UserHistory {
 
@@ -74,6 +75,11 @@ public final class UserHistory {
             }
         }
         return sum + 1;
+    }
+
+    public long distinct(FeatureKey key) {
+        Objects.requireNonNull(key, "Feature key must not be null");
+        return marginal.getOrDefault(key, Map.of()).size();
     }
 
     private static Map<FeatureKey, Long> calculateObservations(Map<FeatureKey, Map<String, Long>> marginal) {

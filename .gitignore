@@ -22,6 +22,9 @@ docker-data/
 # Maven
 .mvn/timing.properties
 
+# Werkzeuge (nicht Teil der Extension)
+tools/
+
 # AI
 .claude/
 CLAUDE.md

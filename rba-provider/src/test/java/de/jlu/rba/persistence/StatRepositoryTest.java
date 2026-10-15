@@ -137,22 +137,39 @@ class StatRepositoryTest extends PersistenceTestBase {
     }
 
     @Test
-    void shouldNeverReportGlobalUnseenBelowConditionalUnseen() {
-        assertTrue(repository.globalUnseen("realm-a", FeatureKey.IP_ADDRESS) >= repository.conditionalUnseen("realm-a",
-                FeatureKey.IP_ADDRESS, "ip-1"));
-        assertTrue(repository.globalUnseen("realm-a", FeatureKey.UA_STRING) >= repository.conditionalUnseen("realm-a",
-                FeatureKey.UA_STRING, ua("ua-2")));
+    void shouldReturnGlobalDistinctCountForEachFeature() {
+        assertEquals(3, repository.distinct("realm-a", FeatureKey.IP_ADDRESS),
+                "IP_ADDRESS distinct count");
+        assertEquals(2, repository.distinct("realm-a", FeatureKey.IP_ASN),
+                "IP_ASN distinct count");
+        assertEquals(2, repository.distinct("realm-a", FeatureKey.IP_COUNTRY),
+                "IP_COUNTRY distinct count");
+        assertEquals(3, repository.distinct("realm-a", FeatureKey.UA_STRING),
+                "UA_STRING distinct count");
+        assertEquals(3, repository.distinct("realm-a", FeatureKey.UA_BROWSER),
+                "UA_BROWSER distinct count");
+        assertEquals(3, repository.distinct("realm-a", FeatureKey.UA_OS),
+                "UA_OS distinct count");
+        assertEquals(2, repository.distinct("realm-a", FeatureKey.UA_DEVICE_TYPE),
+                "UA_DEVICE_TYPE distinct count");
+        assertEquals(4, repository.distinct("realm-a", FeatureKey.RTT_BUCKET),
+                "RTT_BUCKET distinct count");
     }
 
     @Test
-    void shouldReturnOneGlobalUnseenForLeafFeatures() {
-        assertEquals(1, repository.globalUnseen("realm-a", FeatureKey.IP_ASN));
-        assertEquals(1, repository.globalUnseen("realm-a", FeatureKey.UA_BROWSER));
+    void shouldReturnZeroDistinctValuesForUnknownRealm() {
+        assertEquals(0, repository.distinct("realm-does-not-exist", FeatureKey.IP_ADDRESS));
+        assertEquals(0, repository.distinct("realm-does-not-exist", FeatureKey.IP_ASN));
     }
 
     @Test
-    void shouldReturnOneGlobalUnseenForUnknownRealm() {
-        assertEquals(1, repository.globalUnseen("realm-does-not-exist", FeatureKey.IP_ADDRESS));
+    void shouldReturnDistinctCountIndependentOfConditionalUnseenCount() {
+        long distinct = repository.distinct("realm-a", FeatureKey.IP_ADDRESS);
+        long conditionalUnseen = repository.conditionalUnseen("realm-a", FeatureKey.IP_ADDRESS, "ip-1");
+
+        assertEquals(3, distinct);
+        assertEquals(4, conditionalUnseen);
+        assertTrue(distinct < conditionalUnseen);
     }
 
     @Test

@@ -778,7 +778,7 @@ class RbaAuthenticatorIntegrationTest {
                               .thenReturn(20L);
                   when(repository.conditionalUnseen(eq(REALM_ID), any(FeatureKey.class), any(String.class)))
                               .thenReturn(1L);
-                  when(repository.globalUnseen(eq(REALM_ID), any(FeatureKey.class))).thenReturn(1L);
+                  when(repository.distinct(eq(REALM_ID), any(FeatureKey.class))).thenReturn(1L);
             })) {
                   assertDoesNotThrow(() -> authenticator.authenticate(context));
             }

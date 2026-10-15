@@ -41,18 +41,18 @@ public final class RepositoryGlobalStats implements GlobalStats {
         return repository.parentTotal(realmId, edge, parentAggregateValue);
     }
 
-    @Override 
+    @Override
     public long nodeCount(StatEdge edge, String parentAggregateValue, String childAggregateValue) {
         return repository.nodeCount(realmId, edge, parentAggregateValue, childAggregateValue);
     }
 
-    @Override 
-    public long conditionalUnseen (FeatureKey parent, String parentAggregateValue) {
+    @Override
+    public long conditionalUnseen(FeatureKey parent, String parentAggregateValue) {
         return repository.conditionalUnseen(realmId, parent, parentAggregateValue);
     }
 
-    @Override 
-    public long globalUnseen (FeatureKey key) {
-        return repository.globalUnseen(realmId, key);
+    @Override
+    public long distinct(FeatureKey key) {
+        return repository.distinct(realmId, key);
     }
 }

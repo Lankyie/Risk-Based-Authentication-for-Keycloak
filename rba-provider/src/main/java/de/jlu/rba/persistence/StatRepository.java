@@ -1,13 +1,11 @@
 package de.jlu.rba.persistence;
 
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import de.jlu.rba.model.FeatureKey;
@@ -107,21 +105,16 @@ public class StatRepository {
                 return toLong(result);
         }
 
-        public long globalUnseen(String realmId, FeatureKey topFeature) {
-                String placeholders = Arrays.stream(StatEdge.values()).filter(e -> topFeature.equals(e.parent()))
-                                .map(e -> "'" + e.child().getKey() + "'").collect(Collectors.joining(", "));
-                if (placeholders.isEmpty()) {
-                        return 1L;
-                }
-
-                Object result = em.createNativeQuery(
-                                "SELECT COALESCE(SUM(DISTINCT_CHILD_CNT), 0) + 1"
-                                                + " FROM RBA_STAT_PARENT"
-                                                + " WHERE REALM_ID = :realmId AND PARENT_FEATURE = :root"
-                                                + " AND CHILD_FEATURE IN (" + placeholders + ")")
+        public long distinct(String realmId, FeatureKey feature) {
+                Object result = em.createNativeQuery("SELECT COALESCE(MAX(DISTINCT_CHILD_CNT), 0)"
+                                + " FROM RBA_STAT_PARENT WHERE REALM_ID = :realmId AND PARENT_FEATURE = :root"
+                                + " AND PARENT_VALUE = :rootValue AND CHILD_FEATURE = :childFeature")
                                 .setParameter("realmId", realmId)
                                 .setParameter("root", StatEdge.ROOT)
+                                .setParameter("rootValue", StatEdge.ROOT)
+                                .setParameter("childFeature", feature.getKey())
                                 .getSingleResult();
+
                 return toLong(result);
         }
 
@@ -198,7 +191,7 @@ public class StatRepository {
                 return value == null ? 0L : ((Number) value).longValue();
         }
 
-        private static StatEdge marginalEdge (FeatureKey key) {
+        private static StatEdge marginalEdge(FeatureKey key) {
                 for (StatEdge edge : StatEdge.values()) {
                         if (edge.isMarginal() && edge.child() == key) {
                                 return edge;

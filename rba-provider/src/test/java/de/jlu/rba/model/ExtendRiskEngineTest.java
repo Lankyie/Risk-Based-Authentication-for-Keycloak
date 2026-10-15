@@ -1,5 +1,6 @@
 package de.jlu.rba.model;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -344,14 +345,17 @@ class ExtendRiskEngineTest {
     }
 
     @Test
-    void globalUnseenBelowOneFailsLoudly() {
-        FakeGlobalStats broken = new FakeGlobalStats(2, concat(userRows(), otherRows())) {
+    void globalMarginalUnseenIsAtLeastOne() {
+        FakeGlobalStats global = new FakeGlobalStats(2, concat(userRows(), otherRows())) {
             @Override
-            public long globalUnseen(FeatureKey key) {
+            public long distinct(FeatureKey key) {
                 return 0;
             }
         };
-        assertThrows(IllegalStateException.class, () -> score(ipOnly, knownAttempt(), userRows(), broken));
+
+        assertEquals(0, global.distinct(FeatureKey.IP_ADDRESS));
+
+        assertDoesNotThrow(() -> score(ipOnly, knownAttempt(), userRows(), global));
     }
 
     @Test
@@ -557,18 +561,12 @@ class ExtendRiskEngineTest {
         }
 
         @Override
-        public long globalUnseen(FeatureKey key) {
-            long unseen = 1;
-            for (StatEdge edge : StatEdge.values()) {
-                if (!edge.isMarginal() && edge.parent() == key) {
-                    unseen += rows.stream()
-                            .map(row -> row.get(edge.child()))
-                            .filter(value -> value != null && !FeatureValues.UNRESOLVED.equals(value))
-                            .distinct()
-                            .count();
-                }
-            }
-            return unseen;
+        public long distinct(FeatureKey key) {
+            return rows.stream()
+                    .map(row -> row.get(key))
+                    .filter(value -> value != null && !FeatureValues.UNRESOLVED.equals(value))
+                    .distinct()
+                    .count();
         }
     }
 

@@ -26,7 +26,7 @@ class RbaJpaEntityProviderFactoryTest {
                 getInt(factory, "lookbackDays"));
 
         assertEquals(
-                Duration.ofMinutes(60).toMillis(),
+                Duration.ofMinutes(120).toMillis(),
                 getLong(factory, "rebuildIntervalMs"));
     }
 
