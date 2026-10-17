@@ -33,3 +33,6 @@ docs/
 
 # Data
 geoip-data/
+
+# Lokale Darstellung des Keycloak-Datenmodells
+keycloak-datenmodell/

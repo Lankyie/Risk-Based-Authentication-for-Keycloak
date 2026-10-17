@@ -1,18 +1,3 @@
-# fnn-rba-rotter-2025
-# Quelle: Rotter, Schwabe, Duermuth: That's not you! AISec '25, DOI 10.1145/3733799.3762970
-# Erzeugt aus dem Keras-Artefakt, SHA-256 92ed6e94f780782a5486866d32a997fd8a591f078043931bda04aad4510f2ca4
-# Schichtzuordnung Speicher -> config.json: dense->dense_25, dense_1->dense_26, dense_2->dense_27, dense_3->dense_28, dense_4->dense_29, dense_5->dense_30
-# Reihenfolge am 2026-10-09 gegen keras.saving.load_model geprueft, Abweichung 0.0.
-# Matrizen in der Form (output_units, input_units): eine Zeile je Neuron der
-# Zielschicht, Werte durch Leerzeichen getrennt. Keras speichert transponiert;
-# die Transposition ist hier geschehen und nicht noch einmal anzuwenden.
-# Grenzen dieses Modells: docs/operator-notes.md und docs/decisions.md, D34.
-# REIHENFOLGE KORRIGIERT am 2026-10-15: lokal zuerst, dann global.
-# Die erste Fassung las Abbildung 4 als "global vor lokal" - das war falsch.
-# Belegt an einem Referenzpaar aus echten Likelihoods von Rotter: der
-# Forward-Pass auf dieser Datei liefert 6.9727344e-01 gegen 6.9727410e-01,
-# mit vertauschten Bloecken dagegen 2.6e-32. Siehe docs/decisions.md, D33.6.
-#
 name fnn-rba-rotter-2025
 source-sha256 92ed6e94f780782a5486866d32a997fd8a591f078043931bda04aad4510f2ca4
 inputs 16
