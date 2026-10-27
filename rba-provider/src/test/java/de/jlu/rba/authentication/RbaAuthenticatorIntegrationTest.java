@@ -595,8 +595,8 @@ class RbaAuthenticatorIntegrationTest {
             for (TofuMode mode : TofuMode.values()) {
                   RiskEngine main = mock(RiskEngine.class);
                   RiskEngine simple = mock(RiskEngine.class);
-                  ScoringModel mainModel = new ScoringModel(main, mainThresholds(), testWeightings());
-                  ScoringModel tofuModel = new ScoringModel(simple, tofuThresholds(), testWeightings());
+                  ScoringModel mainModel = new ScoringModel(main, mainThresholds());
+                  ScoringModel tofuModel = new ScoringModel(simple, tofuThresholds());
                   RbaAuthenticator authenticator = new RbaAuthenticator(extractor(REMOTE_ADDR), userAgent.component(),
                               geoIpComponent, rttMeasurementProvider, false, mainModel,
                               new TofuPolicy(mode, TOFU_THRESHOLD, tofuModel), MAX_HISTORY_ROWS);
@@ -613,9 +613,8 @@ class RbaAuthenticatorIntegrationTest {
 
       @Test
       void defaultWeightingsScoreWithoutRtt() {
-            FeatureWeightings weightings = FeatureWeightingsFactory.defaultWeightings(false);
-            ScoringModel main = new ScoringModel(riskEngine, mainThresholds(), weightings);
-            ScoringModel tofu = new ScoringModel(tofuEngine, tofuThresholds(), weightings);
+            ScoringModel main = new ScoringModel(riskEngine, mainThresholds());
+            ScoringModel tofu = new ScoringModel(tofuEngine, tofuThresholds());
             RbaAuthenticator authenticator = new RbaAuthenticator(extractor(REMOTE_ADDR), userAgent.component(),
                         geoIpComponent, rttMeasurementProvider, false, main,
                         new TofuPolicy(TofuMode.LOG_AND_ALLOW, TOFU_THRESHOLD, tofu), MAX_HISTORY_ROWS);
@@ -732,35 +731,28 @@ class RbaAuthenticatorIntegrationTest {
       @Test
       void scoringModelRejectsNullEngine() {
             assertThrows(NullPointerException.class,
-                        () -> new ScoringModel(null, mainThresholds(), testWeightings()));
+                        () -> new ScoringModel(null, mainThresholds()));
       }
 
       @Test
       void scoringModelRejectsNullThresholds() {
-            assertThrows(NullPointerException.class, () -> new ScoringModel(riskEngine, null, testWeightings()));
-      }
-
-      @Test
-      void scoringModelRejectsNullWeightings() {
-            assertThrows(NullPointerException.class, () -> new ScoringModel(riskEngine, mainThresholds(), null));
+            assertThrows(NullPointerException.class, () -> new ScoringModel(riskEngine, null));
       }
 
       @Test
       void scoringModelExposesConfiguredValues() {
             Thresholds thresholds = mainThresholds();
-            FeatureWeightings weightings = testWeightings();
-            ScoringModel model = new ScoringModel(riskEngine, thresholds, weightings);
+            ScoringModel model = new ScoringModel(riskEngine, thresholds);
 
             assertSame(riskEngine, model.engine());
             assertSame(thresholds, model.thresholds());
-            assertSame(weightings, model.weightings());
       }
 
       private void assertDefaultConfigurationAllows(RiskEngine mainEngine, TofuMode configuredMode, int rows,
                   Optional<TofuMode> expectedMode) {
             FeatureWeightings weightings = FeatureWeightingsFactory.defaultWeightings(false);
-            ScoringModel main = new ScoringModel(mainEngine, mainThresholds(), weightings);
-            ScoringModel tofu = new ScoringModel(new SimpleRiskEngine(weightings), tofuThresholds(), weightings);
+            ScoringModel main = new ScoringModel(mainEngine, mainThresholds());
+            ScoringModel tofu = new ScoringModel(new SimpleRiskEngine(weightings), tofuThresholds());
             RbaAuthenticator authenticator = new RbaAuthenticator(extractor(REMOTE_ADDR), userAgent.component(),
                         geoIpComponent, null, false, main, new TofuPolicy(configuredMode, TOFU_THRESHOLD, tofu),
                         MAX_HISTORY_ROWS);
@@ -950,8 +942,8 @@ class RbaAuthenticatorIntegrationTest {
 
       private RbaAuthenticator authenticator(TofuMode mode, Thresholds thresholds, Thresholds tofuThresholds,
                   boolean rttEnabled, RbaFeatureExtractor extractor) {
-            ScoringModel main = new ScoringModel(riskEngine, thresholds, testWeightings());
-            ScoringModel tofu = new ScoringModel(tofuEngine, tofuThresholds, testWeightings());
+            ScoringModel main = new ScoringModel(riskEngine, thresholds);
+            ScoringModel tofu = new ScoringModel(tofuEngine, tofuThresholds);
             return new RbaAuthenticator(extractor, userAgent.component(), geoIpComponent, rttMeasurementProvider,
                         rttEnabled, main, new TofuPolicy(mode, TOFU_THRESHOLD, tofu), MAX_HISTORY_ROWS);
       }
@@ -961,13 +953,5 @@ class RbaAuthenticatorIntegrationTest {
             when(extractor.extractUserAgent(session)).thenReturn(USER_AGENT);
             when(extractor.normalizeIpAddress(REMOTE_ADDR)).thenReturn(normalizedIp);
             return extractor;
-      }
-
-      private static FeatureWeightings testWeightings() {
-            Map<FeatureKey, List<FeatureWeightings.WeightedSubfeature>> weights = new EnumMap<>(FeatureKey.class);
-            for (FeatureKey key : FeatureKey.values()) {
-                  weights.put(key, List.of(new FeatureWeightings.WeightedSubfeature(key, 1.0)));
-            }
-            return new FeatureWeightings(weights);
       }
 }

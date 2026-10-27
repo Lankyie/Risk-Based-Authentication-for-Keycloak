@@ -24,6 +24,7 @@ class FnnModelLoaderTest {
         private static final String SHA256 = "a".repeat(64);
         private static final int EXPECTED_PARAMETERS = 10_273;
         private static final int HEADER_LINES = 8;
+        private static final String EXPECTED_TOPOLOGY = "16 -> 5x48 -> 1";
 
         private static final String EXPECTED_MODEL_NAME = "fnn-rba-rotter-2025";
 
@@ -47,6 +48,7 @@ class FnnModelLoaderTest {
                         "prior:p_user_given_legitimate",
                         "prior:p_user_given_attack"
         };
+
         private static final String INPUT_ORDER = String.join(" ",
                         "local:ip_address",
                         "local:ip_asn",
@@ -64,7 +66,7 @@ class FnnModelLoaderTest {
                         "global:ua_device_type",
                         "prior:p_user_given_legitimate",
                         "prior:p_user_given_attack");
-                        
+
         @TempDir
         Path tempDir;
 
@@ -180,10 +182,14 @@ class FnnModelLoaderTest {
         }
 
         @Test
-        void rejectsWrongDeclaredInputCountBeforeReadingLayers() {
+        void rejectsWrongDeclaredInputCountWithExpectedTopology() {
                 String input = validModel().replace("inputs 16", "inputs 15");
 
-                assertErrorAtLine(input, 3, "inputs must be 16, got 15");
+                assertErrorAtLine(
+                                input,
+                                3,
+                                "model topology mismatch: expected " + EXPECTED_TOPOLOGY
+                                                + ", but the model declares 15 inputs");
         }
 
         @Test
@@ -194,10 +200,14 @@ class FnnModelLoaderTest {
         }
 
         @Test
-        void rejectsWrongDeclaredLayerCountBeforeReadingLayers() {
+        void rejectsWrongDeclaredLayerCountWithExpectedTopology() {
                 String input = validModel().replace("layers 6", "layers 5");
 
-                assertErrorAtLine(input, 8, "layers must be 6, got 5");
+                assertErrorAtLine(
+                                input,
+                                8,
+                                "model topology mismatch: expected " + EXPECTED_TOPOLOGY
+                                                + ", but the model declares 5 layers");
         }
 
         @Test
@@ -208,12 +218,16 @@ class FnnModelLoaderTest {
         }
 
         @Test
-        void rejectsWrongDeclaredParameterCount() {
+        void rejectsWrongDeclaredParameterCountWithExpectedTopology() {
                 String input = validModel().replace(
                                 "parameters " + EXPECTED_PARAMETERS,
                                 "parameters 10272");
 
-                assertErrorAtLine(input, 4, "parameters must be 10273, got 10272");
+                assertErrorAtLine(
+                                input,
+                                4,
+                                "model topology mismatch: expected " + EXPECTED_TOPOLOGY
+                                                + ", but the model declares 10272 parameters");
         }
 
         @Test
@@ -361,7 +375,7 @@ class FnnModelLoaderTest {
         }
 
         @Test
-        void rejectsWrongLayerDimensions() {
+        void rejectsWrongLayerDimensionsWithExpectedTopology() {
                 String input = validModel().replaceFirst(
                                 "(?m)^layer 0 48 16$",
                                 "layer 0 48 15");
@@ -369,11 +383,12 @@ class FnnModelLoaderTest {
                 assertErrorAtLine(
                                 input,
                                 9,
-                                "layer 0 dimensions must be 48x16, got 48x15");
+                                "model topology mismatch: expected " + EXPECTED_TOPOLOGY
+                                                + ", but layer 0 must be 48x16, got 48x15");
         }
 
         @Test
-        void rejectsWrongLayerRowCount() {
+        void rejectsWrongLayerRowCountWithExpectedTopology() {
                 String input = validModel().replaceFirst(
                                 "(?m)^layer 0 48 16$",
                                 "layer 0 47 16");
@@ -381,7 +396,8 @@ class FnnModelLoaderTest {
                 assertErrorAtLine(
                                 input,
                                 9,
-                                "layer 0 dimensions must be 48x16, got 47x16");
+                                "model topology mismatch: expected " + EXPECTED_TOPOLOGY
+                                                + ", but layer 0 must be 48x16, got 47x16");
         }
 
         @Test
@@ -547,10 +563,7 @@ class FnnModelLoaderTest {
 
                 int expectedLine = input.lines().toList().size() + 1;
 
-                assertErrorAtLine(
-                                input,
-                                expectedLine,
-                                "missing weight row");
+                assertErrorAtLine(input, expectedLine, "missing weight row");
         }
 
         @Test
@@ -580,7 +593,7 @@ class FnnModelLoaderTest {
         }
 
         @Test
-        void rejectsMissingFirstLayerHeader() throws IOException {
+        void rejectsMissingFirstLayerHeader() {
                 List<String> lines = new ArrayList<>(validModel().lines().toList());
                 lines.remove(8);
 
@@ -741,7 +754,8 @@ class FnnModelLoaderTest {
                                 IllegalArgumentException.class,
                                 () -> FnnModelLoader.load(path));
 
-                assertTrue(exception.getMessage().contains("incompatible input order"));
+                assertTrue(exception.getMessage().contains("incompatible model input definition"));
+                assertTrue(exception.getMessage().contains(EXPECTED_TOPOLOGY));
         }
 
         @Test
@@ -756,9 +770,12 @@ class FnnModelLoaderTest {
 
                 assertEquals(differentOrder, model.inputOrder());
 
-                assertThrows(
+                IllegalArgumentException exception = assertThrows(
                                 IllegalArgumentException.class,
                                 () -> FnnInputs.requireMatches(model));
+
+                assertTrue(exception.getMessage().contains("incompatible model input definition"));
+                assertTrue(exception.getMessage().contains(EXPECTED_TOPOLOGY));
         }
 
         @Test

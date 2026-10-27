@@ -242,7 +242,7 @@ class FnnInputsTest {
                                 IllegalArgumentException.class,
                                 () -> FnnInputs.requireMatches(model));
 
-                assertTrue(exception.getMessage().contains("incompatible input order"));
+                assertTrue(exception.getMessage().contains("incompatible model input definition"));
         }
 
         @Test

@@ -10,7 +10,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
 
 import org.jboss.logging.Logger;
 import org.keycloak.authentication.AuthenticationFlowContext;
@@ -139,14 +138,6 @@ public class RbaAuthenticator implements Authenticator {
       LoginContext loginContext = assemble(normalizedIp, rawUserAgent, userAgentFeatures.browser(),
             userAgentFeatures.os(), userAgentFeatures.deviceType(), countryCode, asn, realmId, userId, now,
             rttMeasurement);
-
-      if (!loginContext.features().values().keySet().containsAll(scoringModel.weightings().features())) {
-         Set<FeatureKey> missing = scoringModel.weightings().features().stream()
-               .filter(feature -> !loginContext.features().values().keySet().contains(feature))
-               .collect(Collectors.toSet());
-
-         throw new IllegalStateException("RBA: feature map is missing weighted features: " + missing);
-      }
 
       EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
       StatRepository repository = new StatRepository(em, maxHistoryRows);

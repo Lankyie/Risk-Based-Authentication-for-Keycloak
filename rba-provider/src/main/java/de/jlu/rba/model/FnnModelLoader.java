@@ -108,17 +108,17 @@ public final class FnnModelLoader {
 
         if (inputs != FnnModel.INPUTS) {
             throw error(source, headers.get("inputs").number(),
-                    "inputs must be " + FnnModel.INPUTS + ", got " + inputs + ".");
+                    "model topology mismatch: expected " + FnnInputs.EXPECTED_TOPOLOGY + ", but the model declares " + inputs + " inputs.");
         }
 
         if (declaredLayers != FnnModel.LAYER_COUNT) {
             throw error(source, headers.get("layers").number(),
-                    "layers must be " + FnnModel.LAYER_COUNT + ", got " + declaredLayers + ".");
+                    "model topology mismatch: expected " + FnnInputs.EXPECTED_TOPOLOGY + ", but the model declares " + declaredLayers + " layers.");
         }
 
         if (declaredParameters != EXPECTED_PARAMETERS) {
             throw error(source, headers.get("parameters").number(),
-                    "parameters must be " + EXPECTED_PARAMETERS + ", got " + declaredParameters + ".");
+                    "model topology mismatch: expected " + FnnInputs.EXPECTED_TOPOLOGY + ", but the model declares " + declaredParameters + " parameters.");
         }
 
         List<SourceLine> body = lines.subList(bodyStart, lines.size());
@@ -154,7 +154,7 @@ public final class FnnModelLoader {
 
             if (rows != expectedRows || columns != expectedColumns) {
                 throw error(source, layerLine.number(),
-                        "layer " + layerIndex + " dimensions must be "
+                        "model topology mismatch: expected " + FnnInputs.EXPECTED_TOPOLOGY + ", but layer " + layerIndex + " must be "
                                 + expectedRows + "x" + expectedColumns
                                 + ", got " + rows + "x" + columns + ".");
             }

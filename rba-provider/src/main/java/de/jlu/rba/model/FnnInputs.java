@@ -22,6 +22,7 @@ final class FnnInputs {
     private static final int PRIOR_LEGITIMATE_INDEX = 2 * FEATURE_COUNT;
     private static final int PRIOR_ATTACK_INDEX = PRIOR_LEGITIMATE_INDEX + 1;
     private static final int INPUT_COUNT = FEATURE_COUNT * 2 + 2;
+    static final String EXPECTED_TOPOLOGY = "16 -> 5x48 -> 1";
 
     private static final String[] DECLARED_ORDER = createDeclaredOrder();
 
@@ -39,12 +40,15 @@ final class FnnInputs {
     static void requireMatches(FnnModel model) {
         Objects.requireNonNull(model, "FNN model must not be null.");
 
+        if (model.inputOrder() == null) {
+            throw new IllegalArgumentException("RBA FNN: model topology mismatch: expected " + EXPECTED_TOPOLOGY + ". Input order must not be null.");
+        }
+
         String[] actual = model.inputOrder().split(" ");
         String[] expected = declaredOrder();
 
-        if (!Arrays.equals(expected, actual)) {
-            throw new IllegalArgumentException("RBA FNN: incompatible input order. Expected "
-                    + String.join(" ", expected) + ", got " + model.inputOrder() + ".");
+        if (actual.length != INPUT_COUNT || !Arrays.equals(expected, actual)) {
+            throw new IllegalArgumentException("RBA FNN: incompatible model input definition. Expected topology " + EXPECTED_TOPOLOGY + " with input order [" + String.join(" ", expected) + "], got [" + model.inputOrder() + "].");
         }
     }
 

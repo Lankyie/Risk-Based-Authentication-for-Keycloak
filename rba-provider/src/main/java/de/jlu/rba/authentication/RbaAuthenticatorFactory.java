@@ -24,6 +24,7 @@ import de.jlu.rba.geoIp.GeoIpService;
 import de.jlu.rba.model.ExtendRiskEngine;
 import de.jlu.rba.model.FeatureWeightings;
 import de.jlu.rba.model.FeatureWeightingsFactory;
+import de.jlu.rba.model.FnnModelLoader;
 import de.jlu.rba.model.FnnRiskEngine;
 import de.jlu.rba.model.RiskEngine;
 import de.jlu.rba.model.ScoringModel;
@@ -152,10 +153,10 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
 
         FeatureWeightings weightings = FeatureWeightingsFactory.defaultWeightings(rttEnabled);
         RiskEngine engine = createEngine(config, SCORING_ENGINE, DEFAULT_SCORING_ENGINE, weightings);
-
-        scoringModel = new ScoringModel(engine, readThresholds(config, ""), weightings);
+        scoringModel = new ScoringModel(engine, readThresholds(config, ""));
         tofuPolicy = new TofuPolicy(tofuMode, tofuThreshold,
-                new ScoringModel(new SimpleRiskEngine(weightings), readTofuThresholds(config), weightings));
+                new ScoringModel(new SimpleRiskEngine(weightings), readTofuThresholds(config)));
+
     }
 
     @Override
@@ -237,7 +238,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
         return switch (name.trim().toUpperCase(Locale.ROOT)) {
             case "SIMPLE" -> new SimpleRiskEngine(weightings);
             case "EXTEND" -> new ExtendRiskEngine(weightings);
-            case "FNN" -> new FnnRiskEngine(weightings);
+            case "FNN" -> new FnnRiskEngine(FnnModelLoader.loadDefault());
             default -> throw new IllegalStateException("RBA: unknown " + key + " '" + name + "'");
         };
     }
