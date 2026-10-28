@@ -1,9 +1,11 @@
 package de.jlu.rba.authentication;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 import java.lang.reflect.Field;
@@ -25,21 +27,18 @@ class RbaAuthenticatorFactoryTest {
 
         @Test
         void usesDefaultMaxHistoryRows() throws Exception {
-                RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
+                RbaAuthenticatorFactory factory = initializedFactory(
+                                new TestConfigScope());
 
-                factory.init(new TestConfigScope());
-
-                assertEquals(10_000, getStaticInt("maxHistoryRows"));
+                assertEquals(10_000, readInt(factory, "maxHistoryRows"));
         }
 
         @Test
         void acceptsPositiveMaxHistoryRows() throws Exception {
-                RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
+                RbaAuthenticatorFactory factory = initializedFactory(
+                                new TestConfigScope().withInt(MAX_HISTORY_ROWS, 1));
 
-                factory.init(new TestConfigScope()
-                                .withInt(MAX_HISTORY_ROWS, 1));
-
-                assertEquals(1, getStaticInt("maxHistoryRows"));
+                assertEquals(1, readInt(factory, "maxHistoryRows"));
         }
 
         @Test
@@ -48,8 +47,9 @@ class RbaAuthenticatorFactoryTest {
 
                 IllegalStateException exception = assertThrows(
                                 IllegalStateException.class,
-                                () -> factory.init(new TestConfigScope()
-                                                .withInt(MAX_HISTORY_ROWS, 0)));
+                                () -> factory.init(
+                                                new TestConfigScope()
+                                                                .withInt(MAX_HISTORY_ROWS, 0)));
 
                 assertEquals(
                                 "RBA: max-history-rows must be positive, got 0",
@@ -62,8 +62,9 @@ class RbaAuthenticatorFactoryTest {
 
                 IllegalStateException exception = assertThrows(
                                 IllegalStateException.class,
-                                () -> factory.init(new TestConfigScope()
-                                                .withInt(MAX_HISTORY_ROWS, -1)));
+                                () -> factory.init(
+                                                new TestConfigScope()
+                                                                .withInt(MAX_HISTORY_ROWS, -1)));
 
                 assertEquals(
                                 "RBA: max-history-rows must be positive, got -1",
@@ -72,21 +73,18 @@ class RbaAuthenticatorFactoryTest {
 
         @Test
         void usesDefaultTofuThreshold() throws Exception {
-                RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
+                RbaAuthenticatorFactory factory = initializedFactory(
+                                new TestConfigScope());
 
-                factory.init(new TestConfigScope());
-
-                assertEquals(12, tofuPolicy().threshold());
+                assertEquals(12, tofuPolicy(factory).threshold());
         }
 
         @Test
         void acceptsTofuThresholdOne() throws Exception {
-                RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
+                RbaAuthenticatorFactory factory = initializedFactory(
+                                new TestConfigScope().withInt(TOFU_THRESHOLD, 1));
 
-                factory.init(new TestConfigScope()
-                                .withInt(TOFU_THRESHOLD, 1));
-
-                assertEquals(1, tofuPolicy().threshold());
+                assertEquals(1, tofuPolicy(factory).threshold());
         }
 
         @Test
@@ -95,8 +93,9 @@ class RbaAuthenticatorFactoryTest {
 
                 IllegalStateException exception = assertThrows(
                                 IllegalStateException.class,
-                                () -> factory.init(new TestConfigScope()
-                                                .withInt(TOFU_THRESHOLD, 0)));
+                                () -> factory.init(
+                                                new TestConfigScope()
+                                                                .withInt(TOFU_THRESHOLD, 0)));
 
                 assertEquals(
                                 "RBA: tofu-threshold must be positive, got 0",
@@ -109,8 +108,9 @@ class RbaAuthenticatorFactoryTest {
 
                 IllegalStateException exception = assertThrows(
                                 IllegalStateException.class,
-                                () -> factory.init(new TestConfigScope()
-                                                .withInt(TOFU_THRESHOLD, -1)));
+                                () -> factory.init(
+                                                new TestConfigScope()
+                                                                .withInt(TOFU_THRESHOLD, -1)));
 
                 assertEquals(
                                 "RBA: tofu-threshold must be positive, got -1",
@@ -119,13 +119,12 @@ class RbaAuthenticatorFactoryTest {
 
         @Test
         void usesDefaultGeoIpReloadInterval() throws Exception {
-                RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
-
-                factory.init(new TestConfigScope());
+                RbaAuthenticatorFactory factory = initializedFactory(
+                                new TestConfigScope());
 
                 assertEquals(
                                 15 * 60_000L,
-                                getStaticLong("geoIpReloadIntervalMs"));
+                                readLong(factory, "geoIpReloadIntervalMs"));
         }
 
         @Test
@@ -134,8 +133,9 @@ class RbaAuthenticatorFactoryTest {
 
                 IllegalStateException exception = assertThrows(
                                 IllegalStateException.class,
-                                () -> factory.init(new TestConfigScope()
-                                                .withInt(GEOIP_INTERVAL, 0)));
+                                () -> factory.init(
+                                                new TestConfigScope()
+                                                                .withInt(GEOIP_INTERVAL, 0)));
 
                 assertEquals(
                                 "RBA: geoip-reload-interval-minutes must be positive, got 0",
@@ -148,8 +148,9 @@ class RbaAuthenticatorFactoryTest {
 
                 IllegalStateException exception = assertThrows(
                                 IllegalStateException.class,
-                                () -> factory.init(new TestConfigScope()
-                                                .withInt(GEOIP_INTERVAL, -1)));
+                                () -> factory.init(
+                                                new TestConfigScope()
+                                                                .withInt(GEOIP_INTERVAL, -1)));
 
                 assertEquals(
                                 "RBA: geoip-reload-interval-minutes must be positive, got -1",
@@ -158,33 +159,43 @@ class RbaAuthenticatorFactoryTest {
 
         @Test
         void usesDefaultTofuMode() throws Exception {
-                RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
+                RbaAuthenticatorFactory factory = initializedFactory(
+                                new TestConfigScope());
 
-                factory.init(new TestConfigScope());
-
-                assertEquals(TofuMode.LOG_AND_ALLOW, tofuPolicy().mode());
+                assertEquals(TofuMode.LOG_AND_ALLOW, tofuPolicy(factory).mode());
         }
 
         @Test
         void acceptsConfiguredTofuMode() throws Exception {
-                RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
+                RbaAuthenticatorFactory factory = initializedFactory(
+                                new TestConfigScope()
+                                                .with(TOFU_MODE, TofuMode.LOG_AND_ALLOW.name()));
 
-                factory.init(new TestConfigScope()
-                                .with(TOFU_MODE, TofuMode.LOG_AND_ALLOW.name()));
-
-                assertEquals(TofuMode.LOG_AND_ALLOW, tofuPolicy().mode());
+                assertEquals(TofuMode.LOG_AND_ALLOW, tofuPolicy(factory).mode());
         }
 
         @Test
-        void createAfterInitWithRttDisabledHasNoRttProvider() throws Exception {
+        void rejectsUnknownTofuMode() {
                 RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
 
-                factory.init(new TestConfigScope()
-                                .withBoolean(RTT_ENABLED, false));
+                IllegalStateException exception = assertThrows(
+                                IllegalStateException.class,
+                                () -> factory.init(
+                                                new TestConfigScope()
+                                                                .with(TOFU_MODE, "UNKNOWN_MODE")));
 
-                RbaAuthenticator authenticator = (RbaAuthenticator) factory.create(mock(KeycloakSession.class));
+                assertTrue(exception.getMessage().contains(TOFU_MODE));
+        }
 
-                assertEquals(false, readField(authenticator, "rttEnabled"));
+        @Test
+        void createWithRttDisabledHasNoRttProvider() throws Exception {
+                RbaAuthenticatorFactory factory = initializedFactory(
+                                new TestConfigScope().withBoolean(RTT_ENABLED, false));
+
+                RbaAuthenticator authenticator = (RbaAuthenticator) factory.create(
+                                mock(KeycloakSession.class));
+
+                assertFalse(readBoolean(authenticator, "rttEnabled"));
                 assertNull(readField(authenticator, "rttMeasurementProvider"));
                 assertNotNull(readField(authenticator, "userAgentComponent"));
                 assertNotNull(readField(authenticator, "geoIpComponent"));
@@ -192,54 +203,77 @@ class RbaAuthenticatorFactoryTest {
         }
 
         @Test
-        void createAfterInitWithRttEnabledHasRttProvider() throws Exception {
-                RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
+        void createWithRttEnabledHasRttProvider() throws Exception {
+                RbaAuthenticatorFactory factory = initializedFactory(
+                                new TestConfigScope().withBoolean(RTT_ENABLED, true));
 
-                factory.init(new TestConfigScope()
-                                .withBoolean(RTT_ENABLED, true));
+                RbaAuthenticator authenticator = (RbaAuthenticator) factory.create(
+                                mock(KeycloakSession.class));
 
-                RbaAuthenticator authenticator = (RbaAuthenticator) factory.create(mock(KeycloakSession.class));
-
-                assertEquals(true, readField(authenticator, "rttEnabled"));
+                assertTrue(readBoolean(authenticator, "rttEnabled"));
                 assertNotNull(readField(authenticator, "rttMeasurementProvider"));
                 assertNotNull(readField(authenticator, "userAgentComponent"));
                 assertNotNull(readField(authenticator, "geoIpComponent"));
                 assertNotNull(readField(authenticator, "scoringModel"));
         }
 
-        private static int getStaticInt(String fieldName) throws Exception {
-                Field field = RbaAuthenticatorFactory.class.getDeclaredField(fieldName);
+        private static RbaAuthenticatorFactory initializedFactory(
+                        TestConfigScope config) {
+
+                RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
+                factory.init(config);
+                return factory;
+        }
+
+        private static int readInt(
+                        Object target,
+                        String fieldName) throws Exception {
+
+                return readField(target, fieldName, int.class).getInt(target);
+        }
+
+        private static long readLong(
+                        Object target,
+                        String fieldName) throws Exception {
+
+                return readField(target, fieldName, long.class).getLong(target);
+        }
+
+        private static boolean readBoolean(
+                        Object target,
+                        String fieldName) throws Exception {
+
+                return readField(target, fieldName, boolean.class).getBoolean(target);
+        }
+
+        private static Object readField(
+                        Object target,
+                        String fieldName) throws Exception {
+
+                Field field = target.getClass().getDeclaredField(fieldName);
                 field.setAccessible(true);
-                return field.getInt(null);
+                return field.get(target);
         }
 
-        private static long getStaticLong(String fieldName) throws Exception {
-                Field field = RbaAuthenticatorFactory.class.getDeclaredField(fieldName);
+        private static Field readField(
+                        Object target,
+                        String fieldName,
+                        Class<?> expectedType) throws Exception {
+
+                Field field = target.getClass().getDeclaredField(fieldName);
                 field.setAccessible(true);
-                return field.getLong(null);
+
+                assertEquals(
+                                expectedType,
+                                field.getType(),
+                                "Unexpected type of field " + fieldName);
+
+                return field;
         }
 
-        private static Object getStatic(String fieldName) throws Exception {
-                Field field = RbaAuthenticatorFactory.class.getDeclaredField(fieldName);
-                field.setAccessible(true);
-                return field.get(null);
-        }
+        private static TofuPolicy tofuPolicy(
+                        RbaAuthenticatorFactory factory) throws Exception {
 
-        private static Object readField(Object target, String fieldName) {
-                try {
-                        Field field = target.getClass().getDeclaredField(fieldName);
-                        field.setAccessible(true);
-                        return field.get(target);
-                } catch (ReflectiveOperationException e) {
-                        throw new AssertionError("Could not read field: " + fieldName, e);
-                }
-        }
-
-        private static TofuPolicy tofuPolicy() {
-                try {
-                        return (TofuPolicy) getStatic("tofuPolicy");
-                } catch (Exception e) {
-                        throw new AssertionError("Could not read static field tofuPolicy", e);
-                }
+                return (TofuPolicy) readField(factory, "tofuPolicy");
         }
 }

@@ -47,12 +47,17 @@ public final class FnnRiskEngine implements RiskEngine {
         LikelihoodEstimator estimator = new LikelihoodEstimator(userHistory, globalStats,
                 LikelihoodConfiguration.fnn());
         FeatureValues values = loginContext.features();
-        
+
         double[] inputs = FnnInputs.assemble(
                 feature -> estimator.marginalLikelihood(feature, values.getValue(feature), LikelihoodSide.LOCAL),
                 feature -> estimator.marginalLikelihood(feature, values.getValue(feature), LikelihoodSide.GLOBAL),
                 (double) userRows / numGlobal, 1.0 / numUsers);
 
         return new RiskScore(model.score(inputs));
+    }
+
+    @Override
+    public String modelId() {
+        return "FNN " + model.name() + "@" + model.sourceSha256();
     }
 }

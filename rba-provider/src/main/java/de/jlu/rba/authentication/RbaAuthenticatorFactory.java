@@ -57,7 +57,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
     private static final String RISK_THRESHOLD_MFA = "risk-threshold-mfa";
     private static final String RISK_THRESHOLD_REJECT_LOGINS = "risk-threshold-reject-logins";
     private static final String RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED = "risk-threshold-reject-logins-activated";
-    private static final String SCORING_ENGINE = "scoring-engine";
+    private static final String RBA_MODEL = "rba-model";
     private static final String RTT_ENABLED = "rtt-enabled";
 
     private static int maxHistoryRows;
@@ -76,6 +76,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
 
     private static final String TOFU_PREFIX = "tofu-";
     private static final String GEOIP_RELOAD_INTERVAL_MINUTES = "geoip-reload-interval-minutes";
+    private static final List<String> SUPPORTED_MODELS = List.of("SIMPLE", "EXTEND", "FNN");
     private static final int RTT_MAX_PLAUSIBLE_MS = 2000;
     private static final int RTT_ROUNDS = 5;
 
@@ -151,12 +152,28 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
         }
         TofuMode tofuMode = parseTofuMode(config.get(TOFU_MODE, TofuMode.LOG_AND_ALLOW.name()));
 
-        FeatureWeightings weightings = FeatureWeightingsFactory.defaultWeightings(rttEnabled);
-        RiskEngine engine = createEngine(config, SCORING_ENGINE, DEFAULT_SCORING_ENGINE, weightings);
+        FeatureWeightings weightings;
+        try {
+            weightings = FeatureWeightingsFactory.defaultWeightings(rttEnabled);
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("RBA: failed to initialize default feature weightings.", e);
+        }
+
+        RiskEngine engine = createEngine(config, RBA_MODEL, DEFAULT_SCORING_ENGINE, weightings);
+        if (rttEnabled && engine instanceof FnnRiskEngine) {
+            logger.warn(
+                    "RBA: rtt-enabled=true, but FNN does not use RTT for scoring. RTT measurements may be collected but do not affect the FNN risk score.");
+        }
+
         scoringModel = new ScoringModel(engine, readThresholds(config, ""));
         tofuPolicy = new TofuPolicy(tofuMode, tofuThreshold,
                 new ScoringModel(new SimpleRiskEngine(weightings), readTofuThresholds(config)));
 
+        logger.infof(
+                "RBA initialized: model=%s, mfa-threshold=%.3f, reject-threshold=%.3f, reject-activated=%s, rtt-enabled=%s, tofu-mode=%s, tofu-threshold=%d, max-history-rows=%d, geoip-reload-interval-minutes=%d",
+                engine.modelId(), scoringModel.thresholds().mfaThreshold(), scoringModel.thresholds().rejectThreshold(),
+                scoringModel.thresholds().rejectThresholdEnabled(), rttEnabled, tofuMode, tofuThreshold, maxHistoryRows,
+                geoIpReloadIntervalMinutes);
     }
 
     @Override
@@ -229,17 +246,28 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
 
     private static RiskEngine createEngine(Scope config, String key, String defaultEngine,
             FeatureWeightings weightings) {
-        String name = config.get(key, defaultEngine);
 
-        if (name == null || name.isBlank()) {
-            throw new IllegalStateException("RBA: " + key + " must not be blank.");
+        String raw = config.get(key, defaultEngine);
+
+        if (raw == null || raw.isBlank()) {
+            throw new IllegalStateException("RBA: " + key + " must not be null or blank.");
         }
 
-        return switch (name.trim().toUpperCase(Locale.ROOT)) {
+        String name = raw.trim().toUpperCase(Locale.ROOT);
+
+        return switch (name) {
             case "SIMPLE" -> new SimpleRiskEngine(weightings);
             case "EXTEND" -> new ExtendRiskEngine(weightings);
-            case "FNN" -> new FnnRiskEngine(FnnModelLoader.loadDefault());
-            default -> throw new IllegalStateException("RBA: unknown " + key + " '" + name + "'");
+            case "FNN" -> {
+                try {
+                    yield new FnnRiskEngine(FnnModelLoader.loadDefault());
+                } catch (RuntimeException e) {
+                    throw new IllegalStateException(
+                            "RBA: failed to initialize FNN model for " + key + "=FNN: " + e.getMessage(), e);
+                }
+            }
+            default -> throw new IllegalStateException(
+                    "RBA: unknown " + key + " '" + raw + "', expected one of " + SUPPORTED_MODELS);
         };
     }
 

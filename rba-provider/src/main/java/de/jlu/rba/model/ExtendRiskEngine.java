@@ -78,6 +78,11 @@ public final class ExtendRiskEngine implements RiskEngine {
         return new RiskScore(normalize(raw));
     }
 
+    @Override 
+    public String modelId() {
+        return "EXTEND";
+    }
+
     private static double normalize(double raw) {
         return 1.0 / (1.0 + Math.exp(-(raw - MIDPOINT) / SLOPE));
     }

@@ -58,6 +58,7 @@ public class RbaAuthenticator implements Authenticator {
    static final String OUTCOME_DETAIL = "rba-outcome";
    static final String DECISION_DETAIL = "rba-decision";
    static final String TOFU_MODE_DETAIL = "rba-tofu-mode";
+   static final String MODEL_DETAIL = "rba-model";
 
    private final RbaFeatureExtractor featureExtractor;
    private final UserAgentAnalyzerComponent userAgentComponent;
@@ -170,6 +171,7 @@ public class RbaAuthenticator implements Authenticator {
          outcome = RbaOutcome.TOFU;
       } else {
          ScoringModel model = tofu.isPresent() ? tofuPolicy.scoringModel() : scoringModel;
+         context.getEvent().detail(MODEL_DETAIL, model.engine().modelId());
          GlobalStats globalStats = new RepositoryGlobalStats(repository, realmId);
 
          try {

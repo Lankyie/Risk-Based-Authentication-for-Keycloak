@@ -43,6 +43,11 @@ public final class SimpleRiskEngine implements RiskEngine {
         return new RiskScore((double) unmatched / features.size());
     }
 
+    @Override 
+    public String modelId() {
+        return "SIMPLE";
+    }
+
     private static boolean seenBefore(FeatureKey feature, FeatureValues values, UserHistory userHistory) {
         String value = values.getValue(feature);
 

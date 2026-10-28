@@ -487,6 +487,42 @@ class FnnModelTest {
         assertEquals(before, after, EPSILON);
     }
 
+    @Test
+    void sigmoidSaturatesToZeroForLargeNegativeLogit() {
+        FnnModel.Layer[] layers = zeroLayers();
+
+        layers[FnnModel.HIDDEN_LAYERS] = new FnnModel.Layer(
+                new double[FnnModel.OUTPUTS][FnnModel.HIDDEN_UNITS],
+                new double[] { -1000.0 });
+
+        FnnModel model = model(layers);
+
+        double score = model.score(new double[FnnModel.INPUTS]);
+
+        assertEquals(0.0, score);
+        assertTrue(Double.isFinite(score));
+        assertTrue(score >= 0.0);
+        assertTrue(score <= 1.0);
+    }
+
+    @Test
+    void sigmoidSaturatesToOneForLargePositiveLogit() {
+        FnnModel.Layer[] layers = zeroLayers();
+
+        layers[FnnModel.HIDDEN_LAYERS] = new FnnModel.Layer(
+                new double[FnnModel.OUTPUTS][FnnModel.HIDDEN_UNITS],
+                new double[] { 1000.0 });
+
+        FnnModel model = model(layers);
+
+        double score = model.score(new double[FnnModel.INPUTS]);
+
+        assertEquals(1.0, score);
+        assertTrue(Double.isFinite(score));
+        assertTrue(score >= 0.0);
+        assertTrue(score <= 1.0);
+    }
+
     private static FnnModel model(FnnModel.Layer... layers) {
         return new FnnModel(
                 "test-model", SHA256, INPUT_ORDER, 0.3, layers);
