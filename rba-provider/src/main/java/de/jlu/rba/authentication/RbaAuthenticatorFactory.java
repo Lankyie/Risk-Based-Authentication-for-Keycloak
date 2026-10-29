@@ -160,9 +160,19 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
         }
 
         RiskEngine engine = createEngine(config, RBA_MODEL, DEFAULT_SCORING_ENGINE, weightings);
-        if (rttEnabled && engine instanceof FnnRiskEngine) {
+        if (engine instanceof FnnRiskEngine) {
             logger.warn(
-                    "RBA: rtt-enabled=true, but FNN does not use RTT for scoring. RTT measurements may be collected but do not affect the FNN risk score.");
+                    "RBA: model=FNN is not production-ready - weights are fitted to another population (thresholds uncalibrated after switching), floor ~500 users, published model is own attack surface. See operator notes before enabling.");
+        }
+        if (rttEnabled) {
+            if (engine instanceof FnnRiskEngine) {
+                logger.warn(
+                        "RBA: rtt-enabled=true, but FNN does not use RTT for scoring. RTT measurements may be collected but do not affect the FNN risk score.");
+            }
+            if (engine instanceof SimpleRiskEngine) {
+                logger.warn(
+                        "RBA: rtt-enabled=true, but SIMPLE does not use RTT for scoring. RTT measurements may be collected but do not affect the SIMPLE risk score.");
+            }
         }
 
         scoringModel = new ScoringModel(engine, readThresholds(config, ""));
@@ -174,6 +184,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
                 engine.modelId(), scoringModel.thresholds().mfaThreshold(), scoringModel.thresholds().rejectThreshold(),
                 scoringModel.thresholds().rejectThresholdEnabled(), rttEnabled, tofuMode, tofuThreshold, maxHistoryRows,
                 geoIpReloadIntervalMinutes);
+
     }
 
     @Override

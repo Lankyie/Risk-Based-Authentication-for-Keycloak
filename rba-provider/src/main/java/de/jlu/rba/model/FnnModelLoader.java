@@ -99,6 +99,9 @@ public final class FnnModelLoader {
             throw error(source, headers.get("source-sha256").number(),
                     "header 'source-sha256' must contain exactly 64 hexadecimal characters.");
         }
+
+        ModelIdentity identity = new ModelIdentity(name, sourceSha256);
+
         int inputs = parseIntHeader(headers.get("inputs"), "inputs", source);
         int declaredParameters = parseIntHeader(headers.get("parameters"), "parameters", source);
         double negativeSlope = parseHiddenActivation(headers.get("hidden-activation"), source);
@@ -107,17 +110,17 @@ public final class FnnModelLoader {
         int declaredLayers = parseIntHeader(headers.get("layers"), "layers", source);
 
         if (inputs != FnnModel.INPUTS) {
-            throw error(source, headers.get("inputs").number(),
+            throw error(source, headers.get("inputs").number(), identity,
                     "model topology mismatch: expected " + FnnInputs.EXPECTED_TOPOLOGY + ", but the model declares " + inputs + " inputs.");
         }
 
         if (declaredLayers != FnnModel.LAYER_COUNT) {
-            throw error(source, headers.get("layers").number(),
+            throw error(source, headers.get("layers").number(), identity,
                     "model topology mismatch: expected " + FnnInputs.EXPECTED_TOPOLOGY + ", but the model declares " + declaredLayers + " layers.");
         }
 
         if (declaredParameters != EXPECTED_PARAMETERS) {
-            throw error(source, headers.get("parameters").number(),
+            throw error(source, headers.get("parameters").number(), identity,
                     "model topology mismatch: expected " + FnnInputs.EXPECTED_TOPOLOGY + ", but the model declares " + declaredParameters + " parameters.");
         }
 
@@ -129,14 +132,14 @@ public final class FnnModelLoader {
         for (int layerIndex = 0; layerIndex < FnnModel.LAYER_COUNT; layerIndex++) {
             if (cursor >= body.size()) {
                 int lineNumber = lines.isEmpty() ? 1 : lines.get(lines.size() - 1).number() + 1;
-                throw error(source, lineNumber, "missing layer " + layerIndex + ".");
+                throw error(source, lineNumber, identity, "missing layer " + layerIndex + ".");
             }
 
             SourceLine layerLine = body.get(cursor++);
             String[] layerTokens = splitTokens(layerLine.content());
 
             if (layerTokens.length != 4 || !"layer".equals(layerTokens[0])) {
-                throw error(source, layerLine.number(),
+                throw error(source, layerLine.number(), identity,
                         "expected 'layer <index> <rows> <columns>'.");
             }
 
@@ -145,7 +148,7 @@ public final class FnnModelLoader {
             int columns = parseInt(layerTokens[3], source, layerLine.number(), "layer columns");
 
             if (actualIndex != layerIndex) {
-                throw error(source, layerLine.number(),
+                throw error(source, layerLine.number(), identity,
                         "expected layer index " + layerIndex + ", got " + actualIndex + ".");
             }
 
@@ -153,7 +156,7 @@ public final class FnnModelLoader {
             int expectedColumns = expectedColumns(layerIndex);
 
             if (rows != expectedRows || columns != expectedColumns) {
-                throw error(source, layerLine.number(),
+                throw error(source, layerLine.number(), identity,
                         "model topology mismatch: expected " + FnnInputs.EXPECTED_TOPOLOGY + ", but layer " + layerIndex + " must be "
                                 + expectedRows + "x" + expectedColumns
                                 + ", got " + rows + "x" + columns + ".");
@@ -164,7 +167,7 @@ public final class FnnModelLoader {
             for (int row = 0; row < rows; row++) {
                 if (cursor >= body.size()) {
                     int lineNumber = lines.isEmpty() ? 1 : lines.get(lines.size() - 1).number() + 1;
-                    throw error(source, lineNumber,
+                    throw error(source, lineNumber, identity,
                             "missing weight row " + row + " for layer " + layerIndex + ".");
                 }
 
@@ -172,7 +175,7 @@ public final class FnnModelLoader {
                 String[] values = splitTokens(weightLine.content());
 
                 if (values.length != columns) {
-                    throw error(source, weightLine.number(),
+                    throw error(source, weightLine.number(), identity,
                             "layer " + layerIndex + " weight row " + row
                                     + " must contain " + columns
                                     + " values, got " + values.length + ".");
@@ -185,7 +188,7 @@ public final class FnnModelLoader {
 
             if (cursor >= body.size()) {
                 int lineNumber = lines.isEmpty() ? 1 : lines.get(lines.size() - 1).number() + 1;
-                throw error(source, lineNumber, "missing bias line for layer " + layerIndex + ".");
+                throw error(source, lineNumber, identity, "missing bias line for layer " + layerIndex + ".");
             }
 
             SourceLine biasLine = body.get(cursor++);
@@ -197,7 +200,7 @@ public final class FnnModelLoader {
 
         if (cursor != body.size()) {
             SourceLine unexpected = body.get(cursor);
-            throw error(source, unexpected.number(),
+            throw error(source, unexpected.number(), identity,
                     "unexpected content after final layer.");
         }
 
@@ -394,7 +397,22 @@ public final class FnnModelLoader {
     private record SourceLine(int number, String content) {
     }
 
+    private record ModelIdentity(String name, String sourceSha256) {
+        private String displayName() {
+            return name + "@" + sourceSha256;
+        }
+    }
+
     private static IllegalArgumentException error(String source, int lineNumber, String message) {
-        return new IllegalArgumentException("RBA FNN: " + source + ":" + lineNumber + ": " + message);
+        return error(source, lineNumber, null, message);
+    }
+    private static IllegalArgumentException error(String source, int lineNumber, ModelIdentity identity, String message) {
+        String prefix = "RBA FNN: " + source + ":" + lineNumber + ": ";
+        
+        if (identity != null) {
+            prefix += "rejected " + identity.displayName() + ": ";
+        }
+
+        return new IllegalArgumentException(prefix + message);
     }
 }

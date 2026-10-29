@@ -1,6 +1,7 @@
 package de.jlu.rba.model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -800,6 +801,42 @@ class FnnModelLoaderTest {
                 assertEquals(
                                 String.join(" ", EXPECTED_INPUT_ORDER),
                                 model.inputOrder());
+        }
+
+        @Test
+        void missingFileDoesNotInventModelIdentity() {
+                Path path = tempDir.resolve("missing-model.txt");
+
+                IllegalArgumentException exception = assertThrows(
+                                IllegalArgumentException.class,
+                                () -> FnnModelLoader.load(path));
+
+                assertTrue(exception.getMessage().contains(path.toString()));
+                assertTrue(exception.getMessage().contains("failed to read model file"));
+                assertFalse(exception.getMessage().contains("rejected "));
+        }
+
+        @Test
+        void topologyErrorIncludesModelIdentity() {
+                String content = validModel().replaceFirst(
+                                "(?m)^inputs\\s+\\d+\\s*$",
+                                "inputs 15");
+
+                IllegalArgumentException exception = assertThrows(
+                                IllegalArgumentException.class,
+                                () -> parse(content));
+
+                assertTrue(
+                                exception.getMessage().contains("rejected test-model@" + SHA256),
+                                () -> "Model identity missing from error: " + exception.getMessage());
+
+                assertTrue(
+                                exception.getMessage().contains(SOURCE + ":"),
+                                () -> "Source missing from error: " + exception.getMessage());
+
+                assertTrue(
+                                exception.getMessage().contains("model topology mismatch"),
+                                () -> "Topology error missing: " + exception.getMessage());
         }
 
         private static FnnModel parse(String input) throws IOException {
