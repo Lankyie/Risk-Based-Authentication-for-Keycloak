@@ -1,5 +1,6 @@
 package de.jlu.rba.persistence;
 
+import de.jlu.rba.model.FeatureLength;
 import de.jlu.rba.model.FeatureValues;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -24,34 +25,34 @@ public class RbaLoginHistoryEntity {
     @Column(name = "TS", nullable = false)
     private long timestamp;
 
-    @Column(name = "IP_ADDRESS", nullable = false, length = 45)
+    @Column(name = "IP_ADDRESS", nullable = false, length =  FeatureLength.IP_ADDRESS)
     private String ipAddress;
 
-    @Column(name = "IP_COUNTRY", nullable = false, length = 64)
+    @Column(name = "IP_COUNTRY", nullable = false, length =  FeatureLength.IP_COUNTRY)
     private String ipCountry;
 
-    @Column(name = "IP_ASN", nullable = false, length = 32)
+    @Column(name = "IP_ASN", nullable = false, length =  FeatureLength.IP_ASN)
     private String ipAsn;
 
-    @Column(name = "UA_STRING", nullable = false, length = 512)
+    @Column(name = "UA_STRING", nullable = false, length =  FeatureLength.UA_STRING)
     private String uaString;
 
-    @Column(name = "UA_BROWSER", nullable = false, length = 64)
+    @Column(name = "UA_BROWSER", nullable = false, length =  FeatureLength.UA_BROWSER)
     private String uaBrowser;
 
-    @Column(name = "UA_OS", nullable = false, length = 64)
+    @Column(name = "UA_OS", nullable = false, length =  FeatureLength.UA_OS)
     private String uaOs;
 
-    @Column(name = "UA_DEVICE_TYPE", nullable = false, length = 32)
+    @Column(name = "UA_DEVICE_TYPE", nullable = false, length =  FeatureLength.UA_DEVICE_TYPE)
     private String uaDeviceType;
 
-    @Column(name = "UA_STRING_H", nullable = false, length = 64)
+    @Column(name = "UA_STRING_H", nullable = false, length =  FeatureLength.UA_STRING_SURROGATE)
     private String uaStringSurrogate;
 
-    @Column(name = "RTT_RAW", nullable = false, length = 32)
+    @Column(name = "RTT_RAW", nullable = false, length =  FeatureLength.RTT_RAW)
     private String rttRaw = FeatureValues.UNRESOLVED;
 
-    @Column(name = "RTT_BUCKET", nullable = false, length = 32)
+    @Column(name = "RTT_BUCKET", nullable = false, length =  FeatureLength.RTT_BUCKET)
     private String rttBucket = FeatureValues.UNRESOLVED;
 
     public String getRttRaw() {

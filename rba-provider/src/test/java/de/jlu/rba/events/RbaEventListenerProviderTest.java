@@ -2,6 +2,7 @@ package de.jlu.rba.events;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -34,6 +35,8 @@ import org.keycloak.tracing.TracingProvider;
 import org.mockito.ArgumentCaptor;
 
 import de.jlu.rba.model.FeatureKey;
+import de.jlu.rba.model.FeatureLength;
+import de.jlu.rba.model.FeatureValues;
 import de.jlu.rba.persistence.LoginContextCodec;
 import de.jlu.rba.persistence.LoginContextFixtures;
 import de.jlu.rba.persistence.RbaLoginFailureEntity;
@@ -82,7 +85,7 @@ class RbaEventListenerProviderTest {
         when(session.getContext()).thenReturn(context);
         when(context.getConnection()).thenReturn(connection);
 
-        listener = new RbaEventListenerProvider(session);
+        listener = new RbaEventListenerProvider(session, task -> task.run(session));
     }
 
     @Test
@@ -467,6 +470,55 @@ class RbaEventListenerProviderTest {
                 .success();
 
         verify(em).persist(any(RbaLoginHistoryEntity.class));
+    }
+
+    @Test
+    void transactionFailureKeepsFeaturesNote() {
+        TransactionRunner failingRunner = task -> {
+            throw new RuntimeException("db down");
+        };
+
+        RbaEventListenerProvider listener = new RbaEventListenerProvider(session, failingRunner);
+
+        withNote(note(
+                "81.2.69.160",
+                "DE",
+                "AS12345",
+                "Mozilla/5.0"));
+
+        assertDoesNotThrow(() -> listener.onEvent(loginEvent()));
+
+        verify(userSession, never())
+                .removeNote(RbaEventListenerProvider.FEATURES_NOTE);
+    }
+
+    @Test
+    void historyUsesRunnerSessionEntityManager() {
+        KeycloakSession innerSession = mock(KeycloakSession.class);
+        EntityManager innerEm = mock(EntityManager.class);
+        JpaConnectionProvider innerJpa = mock(JpaConnectionProvider.class);
+
+        when(innerSession.getProvider(JpaConnectionProvider.class))
+                .thenReturn(innerJpa);
+        when(innerJpa.getEntityManager()).thenReturn(innerEm);
+
+        TransactionRunner runner = task -> task.run(innerSession);
+
+        RbaEventListenerProvider listener = new RbaEventListenerProvider(session, runner);
+
+        withNote(note(
+                "81.2.69.160",
+                "DE",
+                "AS12345",
+                "Mozilla/5.0"));
+
+        assertDoesNotThrow(() -> listener.onEvent(loginEvent()));
+
+        verify(innerEm).persist(any(RbaLoginHistoryEntity.class));
+        verify(em, never()).persist(any(RbaLoginHistoryEntity.class));
+
+        verify(userSession)
+                .removeNote(RbaEventListenerProvider.FEATURES_NOTE);
     }
 
     private void withNote(String encoded) {

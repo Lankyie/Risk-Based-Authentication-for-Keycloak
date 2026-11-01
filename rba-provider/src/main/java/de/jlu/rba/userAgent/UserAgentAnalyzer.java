@@ -1,20 +1,27 @@
 package de.jlu.rba.userAgent;
 
+import org.jboss.logging.Logger;
+
+import de.jlu.rba.model.FeatureKey;
 import de.jlu.rba.model.FeatureValues;
 import de.jlu.rba.model.UserAgentFeatures;
 
 public class UserAgentAnalyzer {
+
+    private static final Logger logger = Logger.getLogger(UserAgentAnalyzer.class);
+
     private final UserAgentSanitizer sanitizer;
     private final UserAgentParserAdapter parserAdapter;
     private final DeviceTypeResolver deviceTypeResolver;
 
-    public UserAgentAnalyzer (UserAgentSanitizer sanitizer, UserAgentParserAdapter parserAdapter, DeviceTypeResolver deviceTypeResolver) {
+    public UserAgentAnalyzer(UserAgentSanitizer sanitizer, UserAgentParserAdapter parserAdapter,
+            DeviceTypeResolver deviceTypeResolver) {
         this.sanitizer = sanitizer;
         this.parserAdapter = parserAdapter;
         this.deviceTypeResolver = deviceTypeResolver;
     }
 
-    public UserAgentFeatures analyze (String rawUserAgent) {
+    public UserAgentFeatures analyze(String rawUserAgent) {
         String cleanedUa = sanitizer.sanitize(rawUserAgent);
         if (cleanedUa == null) {
             return new UserAgentFeatures(FeatureValues.UNRESOLVED, FeatureValues.UNRESOLVED, FeatureValues.UNRESOLVED);
@@ -25,7 +32,7 @@ public class UserAgentAnalyzer {
         String browser = formatBrowser(parsedUa);
         String os = formatOs(parsedUa);
         String deviceType = deviceTypeResolver.resolve(parsedUa, cleanedUa);
-    
+
         return new UserAgentFeatures(browser, os, deviceType);
     }
 
@@ -33,17 +40,37 @@ public class UserAgentAnalyzer {
         if (parsed == null || !parsed.hasBrowser() || "Other".equals(parsed.getBrowserFamily())) {
             return FeatureValues.UNRESOLVED;
         }
-        return joinVersion(parsed.getBrowserFamily(), parsed.getBrowserMajor(), parsed.getBrowserMinor());
+
+        String family = parsed.getBrowserFamily();
+        String full = joinVersion(family, parsed.getBrowserMajor(), parsed.getBrowserMinor());
+
+        return fitVersion(full, family, FeatureKey.UA_BROWSER.getMaxLength());
     }
 
     private String formatOs(ParsedUserAgent parsed) {
         if (parsed == null || !parsed.hasOs() || "Other".equals(parsed.getOsFamily())) {
-            return FeatureValues.UNRESOLVED;           
+            return FeatureValues.UNRESOLVED;
         }
-        return joinVersion(parsed.getOsFamily(), parsed.getOsMajor());
+
+        String family = parsed.getOsFamily();
+        String full = joinVersion(family, parsed.getOsMajor());
+        return fitVersion(full, family, FeatureKey.UA_OS.getMaxLength());
     }
 
-    private String joinVersion(String family, String...parts) {
+    private String fitVersion(String full, String family, int maxLength) {
+        if (full.length() <= maxLength) {
+            return full;
+        }
+
+        if (family.length() <= maxLength) {
+            logger.debugf("Version dropped for %s: %d > %d", family, full.length(), maxLength);
+            return family;
+        }
+
+        return FeatureValues.UNRESOLVED;
+    }
+
+    private String joinVersion(String family, String... parts) {
         StringBuilder sb = new StringBuilder(family);
         for (String p : parts) {
             if (p == null || p.isBlank() || "Other".equals(p)) {

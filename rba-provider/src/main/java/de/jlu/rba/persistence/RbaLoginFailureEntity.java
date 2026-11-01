@@ -1,5 +1,6 @@
 package de.jlu.rba.persistence;
 
+import de.jlu.rba.model.FeatureLength;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -22,7 +23,7 @@ public class RbaLoginFailureEntity {
     @Column(name = "TS", nullable = false)
     private long timestamp;
 
-    @Column(name = "IP_ADDRESS", nullable = false, length = 45)
+    @Column(name = "IP_ADDRESS", nullable = false, length =  FeatureLength.IP_ADDRESS)
     private String ipAddress;
 
     public RbaLoginFailureEntity() {

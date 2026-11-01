@@ -7,7 +7,10 @@ import java.time.Instant;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
+import de.jlu.rba.model.FeatureKey;
 import de.jlu.rba.model.LoginContext;
 
 class LoginHistoryPersistenceTest extends PersistenceTestBase {
@@ -84,5 +87,73 @@ class LoginHistoryPersistenceTest extends PersistenceTestBase {
             em.persist(entity);
             em.flush();
         });
+    }
+
+    @ParameterizedTest
+    @EnumSource(FeatureKey.class)
+    void columnAcceptsExactlyDeclaredMaximumLength(FeatureKey key) {
+        RbaLoginHistoryEntity entity = mapper.toEntity(
+                LoginContextFixtures.login("realm-a", "user-1"));
+
+        String value = "a".repeat(key.getMaxLength());
+        setFeatureValue(entity, key, value);
+
+        em.persist(entity);
+        em.flush();
+        em.clear();
+
+        RbaLoginHistoryEntity loaded = em.find(RbaLoginHistoryEntity.class, entity.getId());
+
+        assertEquals(value, getFeatureValue(loaded, key));
+    }
+
+    @ParameterizedTest
+    @EnumSource(FeatureKey.class)
+    void columnRejectsOneCharacterBeyondDeclaredMaximumLength(FeatureKey key) {
+        RbaLoginHistoryEntity entity = mapper.toEntity(
+                LoginContextFixtures.login("realm-a", "user-1"));
+
+        setFeatureValue(
+                entity,
+                key,
+                "a".repeat(key.getMaxLength() + 1));
+
+        assertThrows(RuntimeException.class, () -> {
+            em.persist(entity);
+            em.flush();
+        });
+    }
+
+    private void setFeatureValue(
+            RbaLoginHistoryEntity entity,
+            FeatureKey key,
+            String value) {
+
+        switch (key) {
+            case IP_ADDRESS -> entity.setIpAddress(value);
+            case IP_ASN -> entity.setIpAsn(value);
+            case IP_COUNTRY -> entity.setIpCountry(value);
+            case UA_STRING -> entity.setUaString(value);
+            case UA_BROWSER -> entity.setUaBrowser(value);
+            case UA_OS -> entity.setUaOs(value);
+            case UA_DEVICE_TYPE -> entity.setUaDeviceType(value);
+            case RTT_BUCKET -> entity.setRttBucket(value);
+        }
+    }
+
+    private String getFeatureValue(
+            RbaLoginHistoryEntity entity,
+            FeatureKey key) {
+
+        return switch (key) {
+            case IP_ADDRESS -> entity.getIpAddress();
+            case IP_ASN -> entity.getIpAsn();
+            case IP_COUNTRY -> entity.getIpCountry();
+            case UA_STRING -> entity.getUaString();
+            case UA_BROWSER -> entity.getUaBrowser();
+            case UA_OS -> entity.getUaOs();
+            case UA_DEVICE_TYPE -> entity.getUaDeviceType();
+            case RTT_BUCKET -> entity.getRttBucket();
+        };
     }
 }

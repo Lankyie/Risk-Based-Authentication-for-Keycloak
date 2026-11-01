@@ -8,6 +8,7 @@ import java.util.regex.Pattern;
 import org.jboss.logging.Logger;
 import org.keycloak.models.KeycloakSession;
 
+import de.jlu.rba.model.FeatureKey;
 import de.jlu.rba.model.FeatureValues;
 import jakarta.ws.rs.core.HttpHeaders;
 
@@ -117,6 +118,14 @@ public class RbaFeatureExtractor {
         if (trimmedUserAgent.isEmpty()) {
             return FeatureValues.UNRESOLVED;
         }
+
+        int maxLength = FeatureKey.UA_STRING.getMaxLength();
+
+        if (trimmedUserAgent.length() > maxLength) {
+            logger.debugf("RBA: user agent truncated from %d to %d characters.", trimmedUserAgent.length(), maxLength);
+            return trimmedUserAgent.substring(0, maxLength);
+        }
+
         return trimmedUserAgent;
     }
 }

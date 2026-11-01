@@ -24,9 +24,11 @@ public class RbaEventListenerProvider implements EventListenerProvider {
     private static final Logger logger = Logger.getLogger(RbaEventListenerProvider.class);
 
     private final KeycloakSession session;
+    private final TransactionRunner transactionRunner;
 
-    public RbaEventListenerProvider(KeycloakSession session) {
+    RbaEventListenerProvider(KeycloakSession session, TransactionRunner transactionRunner) {
         this.session = session;
+        this.transactionRunner = transactionRunner;
     }
 
     @Override
@@ -58,15 +60,23 @@ public class RbaEventListenerProvider implements EventListenerProvider {
 
         try {
             LoginContext loginContext = LoginContextCodec.decode(encoded, event.getRealmId(), event.getUserId());
-            EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
-            new LoginHistoryWriter(em).append(loginContext);
+
+            transactionRunner.run(ownSession -> {
+                EntityManager em = ownSession.getProvider(JpaConnectionProvider.class).getEntityManager();
+
+                new LoginHistoryWriter(em).append(loginContext);
+            });
+
+            // Note needs to be strictly removed only after the transaction completed
+            // successfully
             userSession.removeNote(FEATURES_NOTE);
+
         } catch (RuntimeException e) {
             logger.error("Failed to append RBA login history.", e);
         }
     }
 
-    private void recordLoginFailure (Event event) {
+    private void recordLoginFailure(Event event) {
         String realmId = event.getRealmId();
         String userId = event.getUserId();
 

@@ -10,9 +10,11 @@ public class RbaEventListenerProviderFactory implements EventListenerProviderFac
     
     public static final String PROVIDER_ID = "rba-history-writer";
 
+    private KeycloakSessionFactory sessionFactory;
+
     @Override
     public EventListenerProvider create (KeycloakSession session) {
-        return new RbaEventListenerProvider(session);
+        return new RbaEventListenerProvider(session, new KeycloakTransactionRunner(sessionFactory));
     }
 
     @Override
@@ -26,6 +28,7 @@ public class RbaEventListenerProviderFactory implements EventListenerProviderFac
 
     @Override
     public void postInit (KeycloakSessionFactory factory) {
+        this.sessionFactory = factory;
     }
 
     @Override
