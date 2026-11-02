@@ -5,6 +5,7 @@ import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.time.Instant;
 import java.util.EnumMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -59,6 +60,8 @@ public class RbaAuthenticator implements Authenticator {
    static final String DECISION_DETAIL = "rba-decision";
    static final String TOFU_MODE_DETAIL = "rba-tofu-mode";
    static final String MODEL_DETAIL = "rba-model";
+   static final String SCORE_DETAIL = "rba-score";
+   static final String USER_ROWS_DETAIL = "rba-user-rows";
 
    private final RbaFeatureExtractor featureExtractor;
    private final UserAgentAnalyzerComponent userAgentComponent;
@@ -165,15 +168,17 @@ public class RbaAuthenticator implements Authenticator {
       RiskDecision decision;
       RbaOutcome outcome;
       double scoreValue = Double.NaN;
+      String modelId = null;
 
       if (tofu.isPresent() && tofu.get() != TofuMode.SIMPLE) {
          decision = tofu.get() == TofuMode.REQUIRE_MFA ? RiskDecision.MFA : RiskDecision.ALLOW;
          outcome = RbaOutcome.TOFU;
       } else {
          ScoringModel model = tofu.isPresent() ? tofuPolicy.scoringModel() : scoringModel;
-         context.getEvent().detail(MODEL_DETAIL, model.engine().modelId());
+         if (model != null && model.engine() != null) {
+            modelId = model.engine().modelId();
+         }
          GlobalStats globalStats = new RepositoryGlobalStats(repository, realmId);
-
          try {
             RiskScore riskScore = model.engine().score(loginContext, history, globalStats);
             scoreValue = riskScore.value();
@@ -192,6 +197,13 @@ public class RbaAuthenticator implements Authenticator {
 
       recordOutcome(context, outcome);
       context.getEvent().detail(DECISION_DETAIL, decision.name());
+      if (modelId != null) {
+         context.getEvent().detail(MODEL_DETAIL, modelId);
+      }
+      if (!Double.isNaN(scoreValue)) {
+         context.getEvent().detail(SCORE_DETAIL, String.format(Locale.ROOT, "%.6f", scoreValue));
+      }
+      context.getEvent().detail(USER_ROWS_DETAIL, Long.toString(history.loadedRows()));
       context.getAuthenticationSession().setAuthNote(DECISION_NOTE, decision.name());
 
       if (decision == RiskDecision.ALLOW) {

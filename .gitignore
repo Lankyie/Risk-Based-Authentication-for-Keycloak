@@ -24,6 +24,7 @@ docker-data/
 
 # Werkzeuge (nicht Teil der Extension)
 tools/
+demo/
 
 # AI
 .claude/

@@ -655,6 +655,8 @@ class RbaAuthenticatorIntegrationTest {
             assertOutcome(RbaOutcome.SCORED);
             assertNoTofuMode();
             assertEventDecision(RiskDecision.MFA);
+            verify(event).detail(RbaAuthenticator.SCORE_DETAIL, "0.500000");
+            verify(event).detail(RbaAuthenticator.USER_ROWS_DETAIL, "20");
       }
 
       @Test
@@ -664,6 +666,7 @@ class RbaAuthenticatorIntegrationTest {
             assertOutcome(RbaOutcome.SCORING_FAILED);
             assertEventDecision(RiskDecision.MFA);
             verify(event, never()).detail(RbaAuthenticator.OUTCOME_DETAIL, RbaOutcome.SCORED.name());
+            verify(event).detail(RbaAuthenticator.USER_ROWS_DETAIL, "20");
       }
 
       @Test
@@ -684,6 +687,8 @@ class RbaAuthenticatorIntegrationTest {
             InOrder order = inOrder(event, context);
             order.verify(event).detail(RbaAuthenticator.OUTCOME_DETAIL, RbaOutcome.SCORED.name());
             order.verify(event).detail(RbaAuthenticator.DECISION_DETAIL, RiskDecision.REJECT.name());
+            order.verify(event).detail(RbaAuthenticator.SCORE_DETAIL, "0.900000");
+            order.verify(event).detail(RbaAuthenticator.USER_ROWS_DETAIL, "20");
             order.verify(context).failure(AuthenticationFlowError.ACCESS_DENIED);
       }
 
