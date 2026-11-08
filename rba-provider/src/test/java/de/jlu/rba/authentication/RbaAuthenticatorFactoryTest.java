@@ -162,7 +162,7 @@ class RbaAuthenticatorFactoryTest {
                 RbaAuthenticatorFactory factory = initializedFactory(
                                 new TestConfigScope());
 
-                assertEquals(TofuMode.LOG_AND_ALLOW, tofuPolicy(factory).mode());
+                assertEquals(TofuMode.REQUIRE_MFA, tofuPolicy(factory).mode());
         }
 
         @Test

@@ -26,8 +26,8 @@ public record TofuPolicy(TofuMode mode, int threshold, ScoringModel scoringModel
         if (rows >= threshold) {
             return Optional.empty();
         }
-        if (mode == TofuMode.SIMPLE && rows == 0) {
-            logger.debugf("RBA TOFU: configured mode SIMPLE cannot score an empty history, using REQUIRE_MFA");
+        if (rows == 0) {
+            logger.debugf("RBA TOFU: cannot score an empty history, using REQUIRE_MFA");
             return Optional.of(TofuMode.REQUIRE_MFA);
         }
         return Optional.of(mode);

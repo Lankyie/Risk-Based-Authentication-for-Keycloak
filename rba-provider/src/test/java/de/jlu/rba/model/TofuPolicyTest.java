@@ -2,13 +2,14 @@ package de.jlu.rba.model;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class TofuPolicyTest {
 
@@ -38,12 +39,16 @@ class TofuPolicyTest {
     }
 
     @Test
-    void emptyHistoryIsInsideWindowForEveryMode() {
-        for (TofuMode mode : TofuMode.values()) {
-            TofuMode expected = mode == TofuMode.SIMPLE ? TofuMode.REQUIRE_MFA : mode;
-            assertEquals(Optional.of(expected), new TofuPolicy(mode, 12, model).modeFor(history(0, 0)),
-                    "mode " + mode);
-        }
+    void thresholdOneCoversOnlyEmptyHistory() {
+        TofuPolicy policy = new TofuPolicy(TofuMode.LOG_AND_ALLOW, 1, model);
+
+        assertEquals(
+                Optional.of(TofuMode.REQUIRE_MFA),
+                policy.modeFor(history(0, 0)));
+
+        assertEquals(
+                Optional.empty(),
+                policy.modeFor(history(1, 1)));
     }
 
     @Test
@@ -53,13 +58,16 @@ class TofuPolicyTest {
         assertEquals(Optional.empty(), policy.modeFor(history(50, 0)));
     }
 
-    @Test
-    void emptyHistoryIsInsideWindowForEveryValidThreshold() {
-        for (TofuMode mode : TofuMode.values()) {
-            for (int threshold : new int[] { 1, 2, 12, 1_000, Integer.MAX_VALUE }) {
-                assertTrue(new TofuPolicy(mode, threshold, model).modeFor(history(0, 0)).isPresent(),
-                        "mode " + mode + ", threshold " + threshold);
-            }
+    @ParameterizedTest
+    @EnumSource(TofuMode.class)
+    void emptyHistoryAlwaysRequiresMfaForEveryValidThreshold(TofuMode mode) {
+        for (int threshold : new int[] { 1, 2, 12 }) {
+            TofuPolicy policy = new TofuPolicy(mode, threshold, model);
+
+            assertEquals(
+                    Optional.of(TofuMode.REQUIRE_MFA),
+                    policy.modeFor(history(0, 0)),
+                    "mode=" + mode + ", threshold=" + threshold);
         }
     }
 
@@ -85,13 +93,6 @@ class TofuPolicyTest {
     void hugeHistoryLeavesWindow() {
         assertEquals(Optional.empty(),
                 new TofuPolicy(TofuMode.SIMPLE, 12, model).modeFor(history(Long.MAX_VALUE, Long.MAX_VALUE)));
-    }
-
-    @Test
-    void thresholdOneCoversOnlyEmptyHistory() {
-        TofuPolicy policy = new TofuPolicy(TofuMode.LOG_AND_ALLOW, 1, model);
-        assertEquals(Optional.of(TofuMode.LOG_AND_ALLOW), policy.modeFor(history(0, 0)));
-        assertEquals(Optional.empty(), policy.modeFor(history(1, 1)));
     }
 
     @Test

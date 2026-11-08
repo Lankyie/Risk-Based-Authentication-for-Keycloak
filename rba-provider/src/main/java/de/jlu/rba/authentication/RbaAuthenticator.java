@@ -145,13 +145,6 @@ public class RbaAuthenticator implements Authenticator {
 
       EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
       StatRepository repository = new StatRepository(em, maxHistoryRows);
-      if (repository.window(realmId).isEmpty()) {
-         logger.debugf("RBA statistics is empty for realm %s, history will be written without scoring.", realmId);
-         recordOutcome(context, RbaOutcome.WARMUP);
-         markForHistory(context, loginContext);
-         context.success();
-         return;
-      }
 
       long start = System.nanoTime();
       UserHistory history = repository.loadUserHistory(realmId, userId);

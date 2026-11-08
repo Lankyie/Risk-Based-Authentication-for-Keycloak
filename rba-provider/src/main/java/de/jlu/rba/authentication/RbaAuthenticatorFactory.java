@@ -150,7 +150,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
         if (tofuThreshold <= 0) {
             throw new IllegalStateException("RBA: " + TOFU_THRESHOLD + " must be positive, got " + tofuThreshold);
         }
-        TofuMode tofuMode = parseTofuMode(config.get(TOFU_MODE, TofuMode.LOG_AND_ALLOW.name()));
+        TofuMode tofuMode = parseTofuMode(config.get(TOFU_MODE, TofuMode.REQUIRE_MFA.name()));
 
         FeatureWeightings weightings;
         try {

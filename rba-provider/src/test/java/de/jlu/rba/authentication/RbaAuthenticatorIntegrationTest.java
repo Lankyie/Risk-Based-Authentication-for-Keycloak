@@ -2,9 +2,7 @@ package de.jlu.rba.authentication;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -31,6 +29,8 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.keycloak.authentication.AuthenticationFlowContext;
 import org.keycloak.authentication.AuthenticationFlowError;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
@@ -106,7 +106,9 @@ class RbaAuthenticatorIntegrationTest {
       private EntityManager entityManager;
       private EventBuilder event;
 
-      private record UserAgentComponentFixture(UserAgentAnalyzerComponent component, UserAgentAnalyzer analyzer) {
+      private record UserAgentComponentFixture(
+                  UserAgentAnalyzerComponent component,
+                  UserAgentAnalyzer analyzer) {
       }
 
       @BeforeEach
@@ -133,7 +135,8 @@ class RbaAuthenticatorIntegrationTest {
             when(context.getConnection().getRemoteAddr()).thenReturn(REMOTE_ADDR);
 
             when(realm.getId()).thenReturn(REALM_ID);
-            when(realm.getEventsListenersStream()).thenAnswer(invocation -> Stream.of("rba-history-writer"));
+            when(realm.getEventsListenersStream())
+                        .thenAnswer(invocation -> Stream.of("rba-history-writer"));
             when(user.getId()).thenReturn(USER_ID);
 
             UserAgentAnalyzerComponent component = mock(UserAgentAnalyzerComponent.class);
@@ -163,35 +166,6 @@ class RbaAuthenticatorIntegrationTest {
       }
 
       @Test
-      void warmUpWritesHistoryWithoutScoring() {
-            try (var ignored = warmUp()) {
-                  assertDoesNotThrow(() -> authenticator().authenticate(context));
-            }
-
-            verify(context).success();
-            verify(context, never()).failure(any(AuthenticationFlowError.class));
-            assertNotScored();
-            assertNoDecision();
-            assertNoTofuMode();
-
-            ArgumentCaptor<String> value = ArgumentCaptor.forClass(String.class);
-            verify(authenticationSession).setUserSessionNote(eq(RbaEventListenerProvider.FEATURES_NOTE),
-                        value.capture());
-            assertNotNull(value.getValue());
-            assertFalse(value.getValue().isBlank());
-      }
-
-      @Test
-      void warmUpRecordsWarmupOutcomeWithoutDecision() {
-            try (var ignored = warmUp()) {
-                  authenticator().authenticate(context);
-            }
-            assertOutcome(RbaOutcome.WARMUP);
-            assertNoEventDecision();
-            assertNoTofuMode();
-      }
-
-      @Test
       void lowScoreAllowsAndMarksHistory() {
             scoreMain(0.1);
             run(history(20));
@@ -207,6 +181,7 @@ class RbaAuthenticatorIntegrationTest {
       void scoreJustBelowMfaThresholdAllows() {
             scoreMain(Math.nextDown(MFA));
             run(history(20));
+
             assertDecision(RiskDecision.ALLOW);
       }
 
@@ -224,6 +199,7 @@ class RbaAuthenticatorIntegrationTest {
       void scoreJustBelowRejectThresholdRequiresMfa() {
             scoreMain(Math.nextDown(REJECT));
             run(history(20));
+
             assertDecision(RiskDecision.MFA);
       }
 
@@ -252,9 +228,15 @@ class RbaAuthenticatorIntegrationTest {
       @Test
       void disabledRejectCapsMaximumScoreAtMfa() {
             scoreMain(1.0);
+
             try (var ignored = statistics(history(20))) {
-                  authenticator(TofuMode.LOG_AND_ALLOW, new Thresholds(MFA, REJECT, false), tofuThresholds(), false,
-                              extractor(REMOTE_ADDR)).authenticate(context);
+                  authenticator(
+                              TofuMode.LOG_AND_ALLOW,
+                              new Thresholds(MFA, REJECT, false),
+                              tofuThresholds(),
+                              false,
+                              extractor(REMOTE_ADDR))
+                              .authenticate(context);
             }
 
             assertDecision(RiskDecision.MFA);
@@ -264,7 +246,9 @@ class RbaAuthenticatorIntegrationTest {
 
       @Test
       void engineIllegalStateFailsSemiClosedWithMfa() {
-            when(riskEngine.score(any(), any(), any())).thenThrow(new IllegalStateException("inconsistent window"));
+            when(riskEngine.score(any(), any(), any()))
+                        .thenThrow(new IllegalStateException("inconsistent window"));
+
             run(history(20));
 
             assertDecision(RiskDecision.MFA);
@@ -295,13 +279,17 @@ class RbaAuthenticatorIntegrationTest {
 
       @Test
       void unexpectedEngineExceptionPropagates() {
-            when(riskEngine.score(any(), any(), any())).thenThrow(new NullPointerException("engine bug"));
+            when(riskEngine.score(any(), any(), any()))
+                        .thenThrow(new NullPointerException("engine bug"));
 
             try (var ignored = statistics(history(20))) {
                   RbaAuthenticator authenticator = authenticator();
-                  NullPointerException e = assertThrows(NullPointerException.class,
+
+                  NullPointerException exception = assertThrows(
+                              NullPointerException.class,
                               () -> authenticator.authenticate(context));
-                  assertEquals("engine bug", e.getMessage());
+
+                  assertEquals("engine bug", exception.getMessage());
             }
 
             verify(context, never()).success();
@@ -312,15 +300,20 @@ class RbaAuthenticatorIntegrationTest {
 
       @Test
       void historyLoadFailurePropagatesWithoutScoring() {
-            try (var ignored = mockConstruction(StatRepository.class, (repository, construction) -> {
-                  when(repository.window(REALM_ID)).thenReturn(Optional.of(window()));
-                  when(repository.loadUserHistory(REALM_ID, USER_ID))
-                              .thenThrow(new IllegalStateException("database down"));
-            })) {
+            try (var ignored = mockConstruction(
+                        StatRepository.class,
+                        (repository, construction) -> {
+                              when(repository.loadUserHistory(REALM_ID, USER_ID))
+                                          .thenThrow(new IllegalStateException("database down"));
+                        })) {
+
                   RbaAuthenticator authenticator = authenticator();
-                  IllegalStateException e = assertThrows(IllegalStateException.class,
+
+                  IllegalStateException exception = assertThrows(
+                              IllegalStateException.class,
                               () -> authenticator.authenticate(context));
-                  assertEquals("database down", e.getMessage());
+
+                  assertEquals("database down", exception.getMessage());
             }
 
             assertNotScored();
@@ -332,12 +325,14 @@ class RbaAuthenticatorIntegrationTest {
       void constructsExactlyOneRepositoryWithMaxHistoryRows() {
             UserHistory history = history(20);
             List<List<?>> arguments = new ArrayList<>();
-            try (MockedConstruction<StatRepository> construction = mockConstruction(StatRepository.class,
+
+            try (MockedConstruction<StatRepository> construction = mockConstruction(
+                        StatRepository.class,
                         (repository, constructionContext) -> {
                               arguments.add(constructionContext.arguments());
-                              when(repository.window(REALM_ID)).thenReturn(Optional.of(window()));
                               when(repository.loadUserHistory(REALM_ID, USER_ID)).thenReturn(history);
                         })) {
+
                   authenticator().authenticate(context);
                   assertEquals(1, construction.constructed().size());
             }
@@ -349,26 +344,34 @@ class RbaAuthenticatorIntegrationTest {
       void engineReceivesLoadedHistoryAndRealmBoundGlobalStats() {
             UserHistory history = history(20);
 
-            try (MockedConstruction<StatRepository> construction = mockConstruction(StatRepository.class,
+            try (MockedConstruction<StatRepository> construction = mockConstruction(
+                        StatRepository.class,
                         (repository, constructionContext) -> {
-                              when(repository.window(REALM_ID)).thenReturn(Optional.of(window()));
                               when(repository.loadUserHistory(REALM_ID, USER_ID)).thenReturn(history);
                               when(repository.numGlobal(REALM_ID)).thenReturn(42L);
                               when(repository.numUsers(REALM_ID)).thenReturn(7L);
-                              when(repository.globalObservations(REALM_ID, FeatureKey.IP_ADDRESS)).thenReturn(40L);
+                              when(repository.globalObservations(REALM_ID, FeatureKey.IP_ADDRESS))
+                                          .thenReturn(40L);
                         })) {
+
                   authenticator().authenticate(context);
 
                   ArgumentCaptor<UserHistory> historyCaptor = ArgumentCaptor.forClass(UserHistory.class);
                   ArgumentCaptor<GlobalStats> statsCaptor = ArgumentCaptor.forClass(GlobalStats.class);
-                  verify(riskEngine).score(any(LoginContext.class), historyCaptor.capture(), statsCaptor.capture());
+
+                  verify(riskEngine).score(
+                              any(LoginContext.class),
+                              historyCaptor.capture(),
+                              statsCaptor.capture());
 
                   assertSame(history, historyCaptor.getValue());
+
                   GlobalStats stats = statsCaptor.getValue();
                   assertInstanceOf(RepositoryGlobalStats.class, stats);
                   assertEquals(42L, stats.numGlobal());
                   assertEquals(7L, stats.numUsers());
                   assertEquals(40L, stats.observations(FeatureKey.IP_ADDRESS));
+
                   verify(construction.constructed().get(0)).numGlobal(REALM_ID);
             }
       }
@@ -378,6 +381,7 @@ class RbaAuthenticatorIntegrationTest {
             run(history(20));
 
             FeatureValues values = capturedContext(riskEngine).features();
+
             assertEquals(REMOTE_ADDR, values.getValue(FeatureKey.IP_ADDRESS));
             assertEquals(COUNTRY, values.getValue(FeatureKey.IP_COUNTRY));
             assertEquals(ASN, values.getValue(FeatureKey.IP_ASN));
@@ -391,76 +395,110 @@ class RbaAuthenticatorIntegrationTest {
       @Test
       void unresolvedIpSkipsGeoIpButStillScores() throws Exception {
             try (var ignored = statistics(history(20))) {
-                  authenticator(TofuMode.LOG_AND_ALLOW, mainThresholds(), tofuThresholds(), false,
-                              extractor(FeatureValues.UNRESOLVED)).authenticate(context);
+                  authenticator(
+                              TofuMode.LOG_AND_ALLOW,
+                              mainThresholds(),
+                              tofuThresholds(),
+                              false,
+                              extractor(FeatureValues.UNRESOLVED))
+                              .authenticate(context);
             }
 
             verify(geoIpComponent, never()).getCountryCode(any(InetAddress.class));
             verify(geoIpComponent, never()).getAsn(any(InetAddress.class));
+
             FeatureValues values = capturedContext(riskEngine).features();
+
             assertEquals(FeatureValues.UNRESOLVED, values.getValue(FeatureKey.IP_ADDRESS));
             assertEquals(FeatureValues.UNRESOLVED, values.getValue(FeatureKey.IP_COUNTRY));
             assertEquals(FeatureValues.UNRESOLVED, values.getValue(FeatureKey.IP_ASN));
+
             verify(context).success();
       }
 
       @Test
       void geoIpLookupExceptionFailsClosed() throws Exception {
-            when(geoIpComponent.getAsn(any(InetAddress.class))).thenThrow(new GeoIp2Exception("corrupt database"));
+            when(geoIpComponent.getAsn(any(InetAddress.class)))
+                        .thenThrow(new GeoIp2Exception("corrupt database"));
+
             assertFailsClosed();
       }
 
       @Test
       void geoIpReadFailureFailsClosed() throws Exception {
-            when(geoIpComponent.getCountryCode(any(InetAddress.class))).thenThrow(new IOException("read failed"));
+            when(geoIpComponent.getCountryCode(any(InetAddress.class)))
+                        .thenThrow(new IOException("read failed"));
+
             assertFailsClosed();
       }
 
       @Test
       void unavailableUserAgentComponentFailsClosed() {
             when(userAgent.component().isAvailable()).thenReturn(false);
+
             assertFailsClosed();
       }
 
       @Test
       void unavailableGeoIpComponentFailsClosed() {
             when(geoIpComponent.isAvailable()).thenReturn(false);
+
             assertFailsClosed();
       }
 
       @Test
       void userAgentAnalysisFailureFailsClosed() {
-            when(userAgent.analyzer().analyze(USER_AGENT)).thenThrow(new IllegalStateException("parser failure"));
+            when(userAgent.analyzer().analyze(USER_AGENT))
+                        .thenThrow(new IllegalStateException("parser failure"));
+
             assertFailsClosed();
       }
 
       @Test
       void enabledRttPassesBucketToEngine() {
-            when(rttMeasurementProvider.measure(context)).thenReturn(new RttMeasurement(" 42 ", "25"));
+            when(rttMeasurementProvider.measure(context))
+                        .thenReturn(new RttMeasurement(" 42 ", "25"));
+
             try (var ignored = statistics(history(20))) {
-                  authenticator(TofuMode.LOG_AND_ALLOW, mainThresholds(), tofuThresholds(), true,
+                  authenticator(
+                              TofuMode.LOG_AND_ALLOW,
+                              mainThresholds(),
+                              tofuThresholds(),
+                              true,
                               extractor(REMOTE_ADDR))
                               .authenticate(context);
             }
-            assertEquals("25", capturedContext(riskEngine).features().getValue(FeatureKey.RTT_BUCKET));
+
+            assertEquals("25", capturedContext(riskEngine)
+                        .features()
+                        .getValue(FeatureKey.RTT_BUCKET));
       }
 
       @Test
       void enabledRttWithoutMeasurementScoresUnresolvedBucket() {
             when(rttMeasurementProvider.measure(context)).thenReturn(null);
+
             try (var ignored = statistics(history(20))) {
-                  authenticator(TofuMode.LOG_AND_ALLOW, mainThresholds(), tofuThresholds(), true,
+                  authenticator(
+                              TofuMode.LOG_AND_ALLOW,
+                              mainThresholds(),
+                              tofuThresholds(),
+                              true,
                               extractor(REMOTE_ADDR))
                               .authenticate(context);
             }
-            assertEquals(FeatureValues.UNRESOLVED,
+
+            assertEquals(
+                        FeatureValues.UNRESOLVED,
                         capturedContext(riskEngine).features().getValue(FeatureKey.RTT_BUCKET));
+
             verify(context).success();
       }
 
       @Test
       void disabledRttNeverMeasures() {
             run(history(20));
+
             verify(rttMeasurementProvider, never()).measure(any());
       }
 
@@ -476,6 +514,7 @@ class RbaAuthenticatorIntegrationTest {
             assertDecision(RiskDecision.ALLOW);
             assertEventDecision(RiskDecision.ALLOW);
             assertHistoryMarked();
+
             verify(context).success();
       }
 
@@ -487,6 +526,7 @@ class RbaAuthenticatorIntegrationTest {
 
             verify(riskEngine).score(any(), any(), any());
             verify(tofuEngine, never()).score(any(), any(), any());
+
             assertNoTofuMode();
             assertOutcome(RbaOutcome.SCORED);
       }
@@ -503,22 +543,26 @@ class RbaAuthenticatorIntegrationTest {
             assertDecision(RiskDecision.MFA);
             assertEventDecision(RiskDecision.MFA);
             assertHistoryMarked();
+
             verify(context).success();
       }
 
       @Test
       void simpleTofuBelowThresholdScoresWithTofuModelAndThresholds() {
             stubScore(tofuEngine, 1.0);
+
             try (var ignored = statistics(history(TOFU_THRESHOLD - 1))) {
                   authenticator(TofuMode.SIMPLE).authenticate(context);
             }
 
             verify(tofuEngine).score(any(), any(), any());
             verify(riskEngine, never()).score(any(), any(), any());
+
             assertTofuMode(TofuMode.SIMPLE);
             assertOutcome(RbaOutcome.TOFU);
             assertDecision(RiskDecision.MFA);
             assertEventDecision(RiskDecision.MFA);
+
             verify(context).success();
       }
 
@@ -527,20 +571,26 @@ class RbaAuthenticatorIntegrationTest {
             try (var ignored = statistics(history(0))) {
                   authenticator(TofuMode.SIMPLE).authenticate(context);
             }
+
             assertNotScored();
             assertTofuMode(TofuMode.REQUIRE_MFA);
             assertOutcome(RbaOutcome.TOFU);
             assertDecision(RiskDecision.MFA);
+
             verify(context).success();
       }
 
       @Test
       void simpleTofuWithDefaultTofuThresholdsDoesNotRejectNewUser() {
             stubScore(tofuEngine, 1.0);
+
             try (var ignored = statistics(history(0))) {
                   authenticator(TofuMode.SIMPLE).authenticate(context);
             }
+
+            assertNotScored();
             assertDecision(RiskDecision.MFA);
+
             verify(context).success();
             verify(context, never()).failure(any(AuthenticationFlowError.class));
       }
@@ -549,12 +599,14 @@ class RbaAuthenticatorIntegrationTest {
       void simpleTofuAtThresholdScoresWithMainModelAndThresholds() {
             scoreMain(1.0);
             stubScore(tofuEngine, 0.0);
+
             try (var ignored = statistics(history(TOFU_THRESHOLD))) {
                   authenticator(TofuMode.SIMPLE).authenticate(context);
             }
 
             verify(riskEngine).score(any(), any(), any());
             verify(tofuEngine, never()).score(any(), any(), any());
+
             assertNoTofuMode();
             assertDecision(RiskDecision.REJECT);
       }
@@ -564,6 +616,7 @@ class RbaAuthenticatorIntegrationTest {
             try (var ignored = statistics(history(3, 500))) {
                   authenticator(TofuMode.SIMPLE).authenticate(context);
             }
+
             verify(tofuEngine).score(any(), any(), any());
             assertTofuMode(TofuMode.SIMPLE);
       }
@@ -573,41 +626,70 @@ class RbaAuthenticatorIntegrationTest {
             try (var ignored = statistics(history(20, 1))) {
                   authenticator(TofuMode.SIMPLE).authenticate(context);
             }
+
             verify(riskEngine).score(any(), any(), any());
             assertNoTofuMode();
       }
 
       @Test
-      void defaultModeLetsFirstLoginThrough() {
-            scoreMain(1.0);
+      void defaultModeRequiresMfaForFirstLogin() {
             run(history(0));
 
             assertNotScored();
-            assertTofuMode(TofuMode.LOG_AND_ALLOW);
-            assertDecision(RiskDecision.ALLOW);
+            assertTofuMode(TofuMode.REQUIRE_MFA);
+            assertOutcome(RbaOutcome.TOFU);
+            assertDecision(RiskDecision.MFA);
+            assertEventDecision(RiskDecision.MFA);
             assertHistoryMarked();
+
             verify(context).success();
             verify(context, never()).failure(any(AuthenticationFlowError.class));
       }
 
-      @Test
-      void newUserNeverReachesAnyEngineInAnyMode() {
-            for (TofuMode mode : TofuMode.values()) {
-                  RiskEngine main = mock(RiskEngine.class);
-                  RiskEngine simple = mock(RiskEngine.class);
-                  ScoringModel mainModel = new ScoringModel(main, mainThresholds());
-                  ScoringModel tofuModel = new ScoringModel(simple, tofuThresholds());
-                  RbaAuthenticator authenticator = new RbaAuthenticator(extractor(REMOTE_ADDR), userAgent.component(),
-                              geoIpComponent, rttMeasurementProvider, false, mainModel,
-                              new TofuPolicy(mode, TOFU_THRESHOLD, tofuModel), MAX_HISTORY_ROWS);
+      @ParameterizedTest
+      @EnumSource(TofuMode.class)
+      void newUserNeverReachesAnyEngineInAnyMode(TofuMode mode) {
+            RiskEngine main = mock(RiskEngine.class);
+            RiskEngine simple = mock(RiskEngine.class);
 
-                  try (var ignored = statistics(history(0))) {
-                        authenticator.authenticate(context);
-                  }
+            ScoringModel mainModel = new ScoringModel(main, mainThresholds());
+            ScoringModel tofuModel = new ScoringModel(simple, tofuThresholds());
 
-                  verify(main, never()).score(any(), any(), any());
-                  verify(simple, never()).score(any(), any(), any());
+            RbaAuthenticator authenticator = new RbaAuthenticator(
+                        extractor(REMOTE_ADDR),
+                        userAgent.component(),
+                        geoIpComponent,
+                        rttMeasurementProvider,
+                        false,
+                        mainModel,
+                        new TofuPolicy(mode, TOFU_THRESHOLD, tofuModel),
+                        MAX_HISTORY_ROWS);
+
+            try (var ignored = statistics(history(0))) {
+                  authenticator.authenticate(context);
             }
+
+            verify(main, never()).score(any(), any(), any());
+            verify(simple, never()).score(any(), any(), any());
+
+            verify(event).detail(
+                        RbaAuthenticator.TOFU_MODE_DETAIL,
+                        TofuMode.REQUIRE_MFA.name());
+            verify(event).detail(
+                        RbaAuthenticator.OUTCOME_DETAIL,
+                        RbaOutcome.TOFU.name());
+            verify(event).detail(
+                        RbaAuthenticator.DECISION_DETAIL,
+                        RiskDecision.MFA.name());
+
+            verify(authenticationSession).setAuthNote(
+                        RbaAuthenticator.DECISION_NOTE,
+                        RiskDecision.MFA.name());
+            verify(authenticationSession).setUserSessionNote(
+                        eq(RbaEventListenerProvider.FEATURES_NOTE),
+                        any(String.class));
+
+            verify(context).success();
             verify(context, never()).failure(any(AuthenticationFlowError.class));
       }
 
@@ -615,9 +697,16 @@ class RbaAuthenticatorIntegrationTest {
       void defaultWeightingsScoreWithoutRtt() {
             ScoringModel main = new ScoringModel(riskEngine, mainThresholds());
             ScoringModel tofu = new ScoringModel(tofuEngine, tofuThresholds());
-            RbaAuthenticator authenticator = new RbaAuthenticator(extractor(REMOTE_ADDR), userAgent.component(),
-                        geoIpComponent, rttMeasurementProvider, false, main,
-                        new TofuPolicy(TofuMode.LOG_AND_ALLOW, TOFU_THRESHOLD, tofu), MAX_HISTORY_ROWS);
+
+            RbaAuthenticator authenticator = new RbaAuthenticator(
+                        extractor(REMOTE_ADDR),
+                        userAgent.component(),
+                        geoIpComponent,
+                        rttMeasurementProvider,
+                        false,
+                        main,
+                        new TofuPolicy(TofuMode.LOG_AND_ALLOW, TOFU_THRESHOLD, tofu),
+                        MAX_HISTORY_ROWS);
 
             try (var ignored = statistics(history(13))) {
                   assertDoesNotThrow(() -> authenticator.authenticate(context));
@@ -630,21 +719,33 @@ class RbaAuthenticatorIntegrationTest {
       @Test
       void defaultConfigurationWithoutRttAllowsKnownLoginWithRealExtendEngine() {
             FeatureWeightings weightings = FeatureWeightingsFactory.defaultWeightings(false);
-            assertDefaultConfigurationAllows(new ExtendRiskEngine(weightings), TofuMode.LOG_AND_ALLOW, 20,
+
+            assertDefaultConfigurationAllows(
+                        new ExtendRiskEngine(weightings),
+                        TofuMode.LOG_AND_ALLOW,
+                        20,
                         Optional.empty());
       }
 
       @Test
       void defaultConfigurationWithoutRttAllowsKnownLoginWithRealSimpleEngine() {
             FeatureWeightings weightings = FeatureWeightingsFactory.defaultWeightings(false);
-            assertDefaultConfigurationAllows(new SimpleRiskEngine(weightings), TofuMode.LOG_AND_ALLOW, 20,
+
+            assertDefaultConfigurationAllows(
+                        new SimpleRiskEngine(weightings),
+                        TofuMode.LOG_AND_ALLOW,
+                        20,
                         Optional.empty());
       }
 
       @Test
       void defaultConfigurationWithoutRttAllowsKnownLoginInSimpleTofuWindow() {
             FeatureWeightings weightings = FeatureWeightingsFactory.defaultWeightings(false);
-            assertDefaultConfigurationAllows(new ExtendRiskEngine(weightings), TofuMode.SIMPLE, 3,
+
+            assertDefaultConfigurationAllows(
+                        new ExtendRiskEngine(weightings),
+                        TofuMode.SIMPLE,
+                        3,
                         Optional.of(TofuMode.SIMPLE));
       }
 
@@ -652,6 +753,7 @@ class RbaAuthenticatorIntegrationTest {
       void regularScoringRecordsScoredOutcome() {
             scoreMain(MFA);
             run(history(20));
+
             assertOutcome(RbaOutcome.SCORED);
             assertNoTofuMode();
             assertEventDecision(RiskDecision.MFA);
@@ -661,22 +763,30 @@ class RbaAuthenticatorIntegrationTest {
 
       @Test
       void scoringFailureIsDistinguishableFromRiskBasedMfa() {
-            when(riskEngine.score(any(), any(), any())).thenThrow(new IllegalStateException("inconsistent window"));
+            when(riskEngine.score(any(), any(), any()))
+                        .thenThrow(new IllegalStateException("inconsistent window"));
+
             run(history(20));
+
             assertOutcome(RbaOutcome.SCORING_FAILED);
             assertEventDecision(RiskDecision.MFA);
-            verify(event, never()).detail(RbaAuthenticator.OUTCOME_DETAIL, RbaOutcome.SCORED.name());
+            verify(event, never())
+                        .detail(RbaAuthenticator.OUTCOME_DETAIL, RbaOutcome.SCORED.name());
             verify(event).detail(RbaAuthenticator.USER_ROWS_DETAIL, "20");
       }
 
       @Test
       void scoringFailureInTofuWindowTakesPrecedenceOverTofuOutcome() {
-            when(tofuEngine.score(any(), any(), any())).thenThrow(new IllegalStateException("broken"));
+            when(tofuEngine.score(any(), any(), any()))
+                        .thenThrow(new IllegalStateException("broken"));
+
             try (var ignored = statistics(history(3))) {
                   authenticator(TofuMode.SIMPLE).authenticate(context);
             }
+
             assertOutcome(RbaOutcome.SCORING_FAILED);
-            verify(event, never()).detail(RbaAuthenticator.OUTCOME_DETAIL, RbaOutcome.TOFU.name());
+            verify(event, never())
+                        .detail(RbaAuthenticator.OUTCOME_DETAIL, RbaOutcome.TOFU.name());
       }
 
       @Test
@@ -685,8 +795,13 @@ class RbaAuthenticatorIntegrationTest {
             run(history(20));
 
             InOrder order = inOrder(event, context);
-            order.verify(event).detail(RbaAuthenticator.OUTCOME_DETAIL, RbaOutcome.SCORED.name());
-            order.verify(event).detail(RbaAuthenticator.DECISION_DETAIL, RiskDecision.REJECT.name());
+
+            order.verify(event).detail(
+                        RbaAuthenticator.OUTCOME_DETAIL,
+                        RbaOutcome.SCORED.name());
+            order.verify(event).detail(
+                        RbaAuthenticator.DECISION_DETAIL,
+                        RiskDecision.REJECT.name());
             order.verify(event).detail(RbaAuthenticator.SCORE_DETAIL, "0.900000");
             order.verify(event).detail(RbaAuthenticator.USER_ROWS_DETAIL, "20");
             order.verify(context).failure(AuthenticationFlowError.ACCESS_DENIED);
@@ -696,15 +811,27 @@ class RbaAuthenticatorIntegrationTest {
       void outcomeIsRecordedExactlyOncePerLogin() {
             scoreMain(0.1);
             run(history(20));
+
             verify(event).detail(eq(RbaAuthenticator.OUTCOME_DETAIL), anyString());
       }
 
       @Test
       void assembleWithoutRttUsesUnresolvedRttValues() {
-            LoginContext result = RbaAuthenticator.assemble(REMOTE_ADDR, USER_AGENT, BROWSER, OS, DEVICE_TYPE, COUNTRY,
-                        ASN, REALM_ID, USER_ID, Instant.parse("2026-03-01T12:00:00Z"), null);
+            LoginContext result = RbaAuthenticator.assemble(
+                        REMOTE_ADDR,
+                        USER_AGENT,
+                        BROWSER,
+                        OS,
+                        DEVICE_TYPE,
+                        COUNTRY,
+                        ASN,
+                        REALM_ID,
+                        USER_ID,
+                        Instant.parse("2026-03-01T12:00:00Z"),
+                        null);
 
-            assertEquals(FeatureValues.UNRESOLVED, result.features().getValue(FeatureKey.RTT_BUCKET));
+            assertEquals(FeatureValues.UNRESOLVED,
+                        result.features().getValue(FeatureKey.RTT_BUCKET));
             assertEquals(FeatureValues.UNRESOLVED, result.metadata().rttRaw());
             assertEquals(REMOTE_ADDR, result.features().getValue(FeatureKey.IP_ADDRESS));
             assertEquals(USER_AGENT, result.features().getValue(FeatureKey.UA_STRING));
@@ -717,8 +844,17 @@ class RbaAuthenticatorIntegrationTest {
 
       @Test
       void assembleWithRttStoresRawAndBucket() {
-            LoginContext result = RbaAuthenticator.assemble(REMOTE_ADDR, USER_AGENT, BROWSER, OS, DEVICE_TYPE, COUNTRY,
-                        ASN, REALM_ID, USER_ID, Instant.parse("2026-03-01T12:00:00Z"),
+            LoginContext result = RbaAuthenticator.assemble(
+                        REMOTE_ADDR,
+                        USER_AGENT,
+                        BROWSER,
+                        OS,
+                        DEVICE_TYPE,
+                        COUNTRY,
+                        ASN,
+                        REALM_ID,
+                        USER_ID,
+                        Instant.parse("2026-03-01T12:00:00Z"),
                         new RttMeasurement(" 42 ", "25"));
 
             assertEquals("25", result.features().getValue(FeatureKey.RTT_BUCKET));
@@ -727,21 +863,34 @@ class RbaAuthenticatorIntegrationTest {
 
       @Test
       void assembleContainsExpectedFeatures() {
-            LoginContext result = RbaAuthenticator.assemble(REMOTE_ADDR, USER_AGENT, BROWSER, OS, DEVICE_TYPE, COUNTRY,
-                        ASN, REALM_ID, USER_ID, Instant.parse("2026-03-01T12:00:00Z"), null);
+            LoginContext result = RbaAuthenticator.assemble(
+                        REMOTE_ADDR,
+                        USER_AGENT,
+                        BROWSER,
+                        OS,
+                        DEVICE_TYPE,
+                        COUNTRY,
+                        ASN,
+                        REALM_ID,
+                        USER_ID,
+                        Instant.parse("2026-03-01T12:00:00Z"),
+                        null);
 
             assertEquals(Set.of(FeatureKey.values()), result.features().values().keySet());
       }
 
       @Test
       void scoringModelRejectsNullEngine() {
-            assertThrows(NullPointerException.class,
+            assertThrows(
+                        NullPointerException.class,
                         () -> new ScoringModel(null, mainThresholds()));
       }
 
       @Test
       void scoringModelRejectsNullThresholds() {
-            assertThrows(NullPointerException.class, () -> new ScoringModel(riskEngine, null));
+            assertThrows(
+                        NullPointerException.class,
+                        () -> new ScoringModel(riskEngine, null));
       }
 
       @Test
@@ -753,38 +902,88 @@ class RbaAuthenticatorIntegrationTest {
             assertSame(thresholds, model.thresholds());
       }
 
-      private void assertDefaultConfigurationAllows(RiskEngine mainEngine, TofuMode configuredMode, int rows,
+      private void assertDefaultConfigurationAllows(
+                  RiskEngine mainEngine,
+                  TofuMode configuredMode,
+                  int rows,
                   Optional<TofuMode> expectedMode) {
+
             FeatureWeightings weightings = FeatureWeightingsFactory.defaultWeightings(false);
+
             ScoringModel main = new ScoringModel(mainEngine, mainThresholds());
-            ScoringModel tofu = new ScoringModel(new SimpleRiskEngine(weightings), tofuThresholds());
-            RbaAuthenticator authenticator = new RbaAuthenticator(extractor(REMOTE_ADDR), userAgent.component(),
-                        geoIpComponent, null, false, main, new TofuPolicy(configuredMode, TOFU_THRESHOLD, tofu),
+            ScoringModel tofu = new ScoringModel(
+                        new SimpleRiskEngine(weightings),
+                        tofuThresholds());
+
+            RbaAuthenticator authenticator = new RbaAuthenticator(
+                        extractor(REMOTE_ADDR),
+                        userAgent.component(),
+                        geoIpComponent,
+                        null,
+                        false,
+                        main,
+                        new TofuPolicy(configuredMode, TOFU_THRESHOLD, tofu),
                         MAX_HISTORY_ROWS);
 
             UserHistory history = knownHistory(rows);
 
-            try (var ignored = mockConstruction(StatRepository.class, (repository, construction) -> {
-                  when(repository.window(REALM_ID)).thenReturn(Optional.of(window()));
-                  when(repository.loadUserHistory(REALM_ID, USER_ID)).thenReturn(history);
-                  when(repository.numGlobal(REALM_ID)).thenReturn(1_000L);
-                  when(repository.numUsers(REALM_ID)).thenReturn(100L);
-                  when(repository.globalObservations(eq(REALM_ID), any(FeatureKey.class))).thenReturn(1_000L);
-                  when(repository.count(eq(REALM_ID), any(FeatureKey.class), any(String.class))).thenReturn(20L);
-                  when(repository.nodeCount(eq(REALM_ID), any(StatEdge.class), any(String.class), any(String.class)))
-                              .thenReturn(20L);
-                  when(repository.conditionalUnseen(eq(REALM_ID), any(FeatureKey.class), any(String.class)))
-                              .thenReturn(1L);
-                  when(repository.distinct(eq(REALM_ID), any(FeatureKey.class))).thenReturn(1L);
-            })) {
+            try (var ignored = mockConstruction(
+                        StatRepository.class,
+                        (repository, construction) -> {
+                              when(repository.loadUserHistory(REALM_ID, USER_ID)).thenReturn(history);
+                              when(repository.numGlobal(REALM_ID)).thenReturn(1_000L);
+                              when(repository.numUsers(REALM_ID)).thenReturn(100L);
+                              when(repository.globalObservations(eq(REALM_ID), any(FeatureKey.class)))
+                                          .thenReturn(1_000L);
+                              when(repository.count(eq(REALM_ID), any(FeatureKey.class), any(String.class)))
+                                          .thenReturn(20L);
+                              when(repository.nodeCount(
+                                          eq(REALM_ID),
+                                          any(StatEdge.class),
+                                          any(String.class),
+                                          any(String.class)))
+                                          .thenReturn(20L);
+                              when(repository.conditionalUnseen(
+                                          eq(REALM_ID),
+                                          any(FeatureKey.class),
+                                          any(String.class)))
+                                          .thenReturn(1L);
+                              when(repository.distinct(eq(REALM_ID), any(FeatureKey.class)))
+                                          .thenReturn(1L);
+                        })) {
+
                   assertDoesNotThrow(() -> authenticator.authenticate(context));
             }
 
             expectedMode.ifPresentOrElse(this::assertTofuMode, this::assertNoTofuMode);
+
             assertDecision(RiskDecision.ALLOW);
             assertHistoryMarked();
+
             verify(context).success();
             verify(context, never()).failure(any(AuthenticationFlowError.class));
+      }
+
+      @Test
+      void firstHistoryRowUsesConfiguredTofuMode() {
+            FeatureWeightings weightings = FeatureWeightingsFactory.defaultWeightings(false);
+
+            ScoringModel tofuModel = new ScoringModel(
+                        new SimpleRiskEngine(weightings),
+                        tofuThresholds());
+
+            TofuPolicy policy = new TofuPolicy(
+                        TofuMode.LOG_AND_ALLOW,
+                        12,
+                        tofuModel);
+
+            assertEquals(
+                        Optional.of(TofuMode.REQUIRE_MFA),
+                        policy.modeFor(history(0, 0)));
+
+            assertEquals(
+                        Optional.of(TofuMode.LOG_AND_ALLOW),
+                        policy.modeFor(history(1, 1)));
       }
 
       private void assertFailsClosed() {
@@ -793,18 +992,25 @@ class RbaAuthenticatorIntegrationTest {
             }
 
             InOrder order = inOrder(event, context);
-            order.verify(event).detail(RbaAuthenticator.OUTCOME_DETAIL, RbaOutcome.SOURCE_UNAVAILABLE.name());
+
+            order.verify(event).detail(
+                        RbaAuthenticator.OUTCOME_DETAIL,
+                        RbaOutcome.SOURCE_UNAVAILABLE.name());
             order.verify(context).failure(AuthenticationFlowError.INTERNAL_ERROR);
 
             verify(context, never()).success();
+
             assertNotScored();
             assertNoDecision();
             assertNoEventDecision();
-            verify(authenticationSession, never()).setUserSessionNote(any(String.class), any(String.class));
+
+            verify(authenticationSession, never())
+                        .setUserSessionNote(any(String.class), any(String.class));
       }
 
       private static UserHistory knownHistory(int rows) {
             Map<FeatureKey, String> row = new EnumMap<>(FeatureKey.class);
+
             row.put(FeatureKey.IP_ADDRESS, REMOTE_ADDR);
             row.put(FeatureKey.IP_ASN, ASN);
             row.put(FeatureKey.IP_COUNTRY, COUNTRY);
@@ -815,9 +1021,11 @@ class RbaAuthenticatorIntegrationTest {
             row.put(FeatureKey.RTT_BUCKET, FeatureValues.UNRESOLVED);
 
             UserHistory.Builder builder = new UserHistory.Builder();
+
             for (int i = 0; i < rows; i++) {
                   builder.addRow(row);
             }
+
             return builder.build(rows);
       }
 
@@ -826,8 +1034,10 @@ class RbaAuthenticatorIntegrationTest {
             run(history(20));
 
             assertDecision(RiskDecision.MFA);
+
             verify(context).success();
             verify(context, never()).failure(any(AuthenticationFlowError.class));
+
             assertHistoryMarked();
       }
 
@@ -842,11 +1052,13 @@ class RbaAuthenticatorIntegrationTest {
       }
 
       private void assertDecision(RiskDecision decision) {
-            verify(authenticationSession).setAuthNote(RbaAuthenticator.DECISION_NOTE, decision.name());
+            verify(authenticationSession)
+                        .setAuthNote(RbaAuthenticator.DECISION_NOTE, decision.name());
       }
 
       private void assertNoDecision() {
-            verify(authenticationSession, never()).setAuthNote(eq(RbaAuthenticator.DECISION_NOTE), any());
+            verify(authenticationSession, never())
+                        .setAuthNote(eq(RbaAuthenticator.DECISION_NOTE), any());
       }
 
       private void assertTofuMode(TofuMode mode) {
@@ -854,7 +1066,8 @@ class RbaAuthenticatorIntegrationTest {
       }
 
       private void assertNoTofuMode() {
-            verify(event, never()).detail(eq(RbaAuthenticator.TOFU_MODE_DETAIL), anyString());
+            verify(event, never())
+                        .detail(eq(RbaAuthenticator.TOFU_MODE_DETAIL), anyString());
       }
 
       private void assertOutcome(RbaOutcome outcome) {
@@ -866,17 +1079,21 @@ class RbaAuthenticatorIntegrationTest {
       }
 
       private void assertNoEventDecision() {
-            verify(event, never()).detail(eq(RbaAuthenticator.DECISION_DETAIL), anyString());
+            verify(event, never())
+                        .detail(eq(RbaAuthenticator.DECISION_DETAIL), anyString());
       }
 
       private void assertHistoryMarked() {
-            verify(authenticationSession).setUserSessionNote(eq(RbaEventListenerProvider.FEATURES_NOTE),
+            verify(authenticationSession).setUserSessionNote(
+                        eq(RbaEventListenerProvider.FEATURES_NOTE),
                         any(String.class));
       }
 
       private void assertHistoryNotMarked() {
             verify(authenticationSession, never())
-                        .setUserSessionNote(eq(RbaEventListenerProvider.FEATURES_NOTE), any(String.class));
+                        .setUserSessionNote(
+                                    eq(RbaEventListenerProvider.FEATURES_NOTE),
+                                    any(String.class));
       }
 
       private void assertNotScored() {
@@ -886,24 +1103,24 @@ class RbaAuthenticatorIntegrationTest {
 
       private LoginContext capturedContext(RiskEngine engine) {
             ArgumentCaptor<LoginContext> captor = ArgumentCaptor.forClass(LoginContext.class);
+
             verify(engine).score(captor.capture(), any(), any());
+
             return captor.getValue();
       }
 
       private MockedConstruction<StatRepository> statistics(UserHistory history) {
-            return mockConstruction(StatRepository.class, (repository, construction) -> {
-                  when(repository.window(REALM_ID)).thenReturn(Optional.of(window()));
-                  when(repository.loadUserHistory(REALM_ID, USER_ID)).thenReturn(history);
-            });
-      }
-
-      private MockedConstruction<StatRepository> warmUp() {
-            return mockConstruction(StatRepository.class,
-                        (repository, construction) -> when(repository.window(REALM_ID)).thenReturn(Optional.empty()));
+            return mockConstruction(
+                        StatRepository.class,
+                        (repository, construction) -> {
+                              when(repository.loadUserHistory(REALM_ID, USER_ID)).thenReturn(history);
+                        });
       }
 
       private static StatRepository.StatWindow window() {
-            return new StatRepository.StatWindow(Instant.EPOCH, Instant.parse("2026-10-01T00:00:00Z"));
+            return new StatRepository.StatWindow(
+                        Instant.EPOCH,
+                        Instant.parse("2026-10-01T00:00:00Z"));
       }
 
       private static UserHistory history(long rows) {
@@ -912,9 +1129,11 @@ class RbaAuthenticatorIntegrationTest {
 
       private static UserHistory history(long loadedRows, long totalLogins) {
             UserHistory history = mock(UserHistory.class);
+
             when(history.loadedRows()).thenReturn(loadedRows);
             when(history.totalLogins()).thenReturn(totalLogins);
             when(history.isTruncated()).thenReturn(false);
+
             return history;
       }
 
@@ -938,25 +1157,45 @@ class RbaAuthenticatorIntegrationTest {
       }
 
       private RbaAuthenticator authenticator() {
-            return authenticator(TofuMode.LOG_AND_ALLOW);
+            return authenticator(TofuMode.REQUIRE_MFA);
       }
 
       private RbaAuthenticator authenticator(TofuMode mode) {
-            return authenticator(mode, mainThresholds(), tofuThresholds(), false, extractor(REMOTE_ADDR));
+            return authenticator(
+                        mode,
+                        mainThresholds(),
+                        tofuThresholds(),
+                        false,
+                        extractor(REMOTE_ADDR));
       }
 
-      private RbaAuthenticator authenticator(TofuMode mode, Thresholds thresholds, Thresholds tofuThresholds,
-                  boolean rttEnabled, RbaFeatureExtractor extractor) {
+      private RbaAuthenticator authenticator(
+                  TofuMode mode,
+                  Thresholds thresholds,
+                  Thresholds tofuThresholds,
+                  boolean rttEnabled,
+                  RbaFeatureExtractor extractor) {
+
             ScoringModel main = new ScoringModel(riskEngine, thresholds);
             ScoringModel tofu = new ScoringModel(tofuEngine, tofuThresholds);
-            return new RbaAuthenticator(extractor, userAgent.component(), geoIpComponent, rttMeasurementProvider,
-                        rttEnabled, main, new TofuPolicy(mode, TOFU_THRESHOLD, tofu), MAX_HISTORY_ROWS);
+
+            return new RbaAuthenticator(
+                        extractor,
+                        userAgent.component(),
+                        geoIpComponent,
+                        rttMeasurementProvider,
+                        rttEnabled,
+                        main,
+                        new TofuPolicy(mode, TOFU_THRESHOLD, tofu),
+                        MAX_HISTORY_ROWS);
       }
 
       private RbaFeatureExtractor extractor(String normalizedIp) {
             RbaFeatureExtractor extractor = mock(RbaFeatureExtractor.class);
+
             when(extractor.extractUserAgent(session)).thenReturn(USER_AGENT);
             when(extractor.normalizeIpAddress(REMOTE_ADDR)).thenReturn(normalizedIp);
+
             return extractor;
       }
 }
