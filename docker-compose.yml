@@ -42,6 +42,7 @@ services:
       --spi-jpa-entity-provider-rba-entity-provider-rebuild-interval-minutes=5
       --spi-authenticator-rba-authenticator-risk-threshold-mfa=0.10
       --spi-authenticator-rba-authenticator-risk-threshold-reject-logins=0.95
+      --spi-realm-restapi-extension-rba-rtt-rtt-enabled=true
     ports:
       - "8082:8080"
       - "8788:8787"

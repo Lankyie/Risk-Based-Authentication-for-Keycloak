@@ -1117,12 +1117,6 @@ class RbaAuthenticatorIntegrationTest {
                         });
       }
 
-      private static StatRepository.StatWindow window() {
-            return new StatRepository.StatWindow(
-                        Instant.EPOCH,
-                        Instant.parse("2026-10-01T00:00:00Z"));
-      }
-
       private static UserHistory history(long rows) {
             return history(rows, rows);
       }

@@ -1,0 +1,42 @@
+package de.jlu.rba.rtt;
+
+import org.jboss.logging.Logger;
+import org.keycloak.Config.Scope;
+import org.keycloak.models.KeycloakSession;
+import org.keycloak.models.KeycloakSessionFactory;
+import org.keycloak.services.resource.RealmResourceProvider;
+import org.keycloak.services.resource.RealmResourceProviderFactory;
+
+public class RttEndpointFactory implements RealmResourceProviderFactory {
+
+    private static final Logger logger = Logger.getLogger(RttEndpointFactory.class);
+
+    public static final String PROVIDER_ID = "rba-rtt";
+
+    private boolean enabled;
+
+    @Override
+    public String getId() {
+        return PROVIDER_ID;
+    }
+
+    @Override
+    public void init(Scope config) {
+        enabled = config.getBoolean(RbaRttPrepareAuthenticatorFactory.RTT_ENABLED, false);
+
+        logger.infof("RBA: RTT endpoint enabled=%s", enabled);
+    }
+
+    @Override
+    public RealmResourceProvider create(KeycloakSession session) {
+        return new RttEndpointProvider(session, enabled);
+    }
+
+    @Override
+    public void postInit(KeycloakSessionFactory factory) {
+    }
+
+    @Override
+    public void close() {
+    }
+}
