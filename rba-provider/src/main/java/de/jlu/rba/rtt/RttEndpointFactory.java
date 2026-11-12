@@ -1,5 +1,7 @@
 package de.jlu.rba.rtt;
 
+import java.security.SecureRandom;
+
 import org.jboss.logging.Logger;
 import org.keycloak.Config.Scope;
 import org.keycloak.models.KeycloakSession;
@@ -11,25 +13,25 @@ public class RttEndpointFactory implements RealmResourceProviderFactory {
 
     private static final Logger logger = Logger.getLogger(RttEndpointFactory.class);
 
-    public static final String PROVIDER_ID = "rba-rtt";
+    private final SecureRandom random = new SecureRandom();
 
     private boolean enabled;
 
     @Override
     public String getId() {
-        return PROVIDER_ID;
+        return RttConstants.PROVIDER_ID;
     }
 
     @Override
     public void init(Scope config) {
-        enabled = config.getBoolean(RbaRttPrepareAuthenticatorFactory.RTT_ENABLED, false);
+        enabled = config.getBoolean(RbaRttPrepareAuthenticatorFactory.RTT_ENABLED, false);        
 
         logger.infof("RBA: RTT endpoint enabled=%s", enabled);
     }
 
     @Override
     public RealmResourceProvider create(KeycloakSession session) {
-        return new RttEndpointProvider(session, enabled);
+        return new RttEndpointProvider(session, enabled, random);
     }
 
     @Override

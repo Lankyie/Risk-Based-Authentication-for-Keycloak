@@ -32,6 +32,7 @@ import de.jlu.rba.model.SimpleRiskEngine;
 import de.jlu.rba.model.Thresholds;
 import de.jlu.rba.model.TofuMode;
 import de.jlu.rba.model.TofuPolicy;
+import de.jlu.rba.rtt.RttConstants;
 import de.jlu.rba.rtt.RttMeasurementProvider;
 import de.jlu.rba.userAgent.DeviceTypeResolver;
 import de.jlu.rba.userAgent.UserAgentAnalyzer;
@@ -77,8 +78,6 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
     private static final String TOFU_PREFIX = "tofu-";
     private static final String GEOIP_RELOAD_INTERVAL_MINUTES = "geoip-reload-interval-minutes";
     private static final List<String> SUPPORTED_MODELS = List.of("SIMPLE", "EXTEND", "FNN");
-    private static final int RTT_MAX_PLAUSIBLE_MS = 2000;
-    private static final int RTT_ROUNDS = 5;
 
     private static long geoIpReloadIntervalMs;
     private static TofuPolicy tofuPolicy;
@@ -110,8 +109,8 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
         rttEnabled = config.getBoolean(RTT_ENABLED, DEFAULT_RTT_ENABLED);
 
         if (rttEnabled) {
-            rttMeasurementProvider = new RttMeasurementProvider(RTT_MAX_PLAUSIBLE_MS, RTT_ROUNDS);
-            logger.infof("RttMeasurement initialized with %d ms at most per round.", RTT_MAX_PLAUSIBLE_MS);
+            rttMeasurementProvider = new RttMeasurementProvider(RttConstants.RTT_MAX_PLAUSIBLE_MS, RttConstants.RTT_MIN_ROUNDS);
+            logger.infof("RttMeasurement initialized with %d ms at most per round.", RttConstants.RTT_MAX_PLAUSIBLE_MS);
         } else {
             rttMeasurementProvider = null;
             logger.info("RTT measurement disabled.");
