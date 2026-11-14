@@ -15,6 +15,8 @@ public class RttEndpointFactory implements RealmResourceProviderFactory {
 
     private final SecureRandom random = new SecureRandom();
 
+    private final RttRateLimiter rttRateLimiter = new RttRateLimiter(RttConstants.RATE_LIMIT_MAX_ENTRIES, RttConstants.RATE_LIMIT_CAPACITY, RttConstants.RATE_LIMIT_TOKENS_PER_MINUTE);
+
     private boolean enabled;
 
     @Override
@@ -31,7 +33,7 @@ public class RttEndpointFactory implements RealmResourceProviderFactory {
 
     @Override
     public RealmResourceProvider create(KeycloakSession session) {
-        return new RttEndpointProvider(session, enabled, random);
+        return new RttEndpointProvider(session, enabled, random, rttRateLimiter);
     }
 
     @Override

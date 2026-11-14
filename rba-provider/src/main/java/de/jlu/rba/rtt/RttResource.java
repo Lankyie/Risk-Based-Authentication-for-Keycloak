@@ -15,12 +15,15 @@ import jakarta.ws.rs.core.Response;
 
 public class RttResource {
 
+    private final RttRateLimiter rttRateLimiter;
+
     private final KeycloakSession session;
     private final SecureRandom random;
 
-    public RttResource(KeycloakSession session, SecureRandom random) {
+    public RttResource(KeycloakSession session, SecureRandom random, RttRateLimiter rttRateLimiter) {
         this.session = session;
         this.random = random;
+        this.rttRateLimiter = rttRateLimiter;
     }
 
     @GET
@@ -29,6 +32,9 @@ public class RttResource {
         String ip = IpAddressNormalizer.normalize(session.getContext().getConnection().getRemoteAddr());
         if (!IpAddressNormalizer.isResolved(ip)) {
             return gone();
+        }
+        if (!rttRateLimiter.tryAcquire(RttRateLimitKey.fromIp(ip))) {
+            return tooManyRequests();
         }
 
         String nonce = RttNonce.generate(random);
@@ -46,6 +52,15 @@ public class RttResource {
     public Response complete(@PathParam("nonce") String nonce) {
         long tArrival = System.currentTimeMillis();
 
+        String ip = IpAddressNormalizer.normalize(session.getContext().getConnection().getRemoteAddr());
+        if (!IpAddressNormalizer.isResolved(ip)) {
+            return gone();
+        }
+
+        if (!rttRateLimiter.tryAcquire(RttRateLimitKey.fromIp(ip))) {
+            return tooManyRequests();
+        }
+
         if (!RttNonce.isWellFormed(nonce)) {
             return gone();
         }
@@ -57,11 +72,10 @@ public class RttResource {
             return gone();
         }
 
-        String ip = IpAddressNormalizer.normalize(session.getContext().getConnection().getRemoteAddr());
-
-        if (!IpAddressNormalizer.isResolved(ip) || !ip.equals(state.ip())) {
+        if (!ip.equals(state.ip())) {
             return gone();
         }
+
         String next = RttNonce.generate(random);
         long tSend = System.currentTimeMillis();
         RttState nextState = state.advance(tArrival, tSend);
@@ -81,5 +95,9 @@ public class RttResource {
 
     private Response gone() {
         return response(Response.status(Response.Status.GONE));
+    }
+
+    private Response tooManyRequests() {
+        return response(Response.status(Response.Status.TOO_MANY_REQUESTS));
     }
 }

@@ -2,38 +2,72 @@ package de.jlu.rba.rtt;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.security.SecureRandom;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
 class RttNonceTest {
 
-    @Test
-    void generatedNonceHasExactly43Characters() {
-        String nonce = RttNonce.generate(new SecureRandom());
+    private static final String VALID_NONCE_1 =
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopq";
 
-        assertEquals(43, nonce.length());
+    private static final String VALID_NONCE_2 =
+            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ";
+
+    private static final String VALID_NONCE_3 =
+            "0123456789_-ABCDEFGHIJKLMNOPQRSTUVWXYZabcde";
+
+    @Test
+    void generateReturnsNonNullNonce() {
+        assertNotNull(RttNonce.generate(new SecureRandom()));
     }
 
     @Test
-    void generatedNonceContainsOnlyBase64UrlCharacters() {
-        String nonce = RttNonce.generate(new SecureRandom());
-
-        assertTrue(RttNonce.isWellFormed(nonce));
+    void generateReturnsExactly43Characters() {
+        assertEquals(43, RttNonce.generate(new SecureRandom()).length());
     }
 
     @Test
-    void generatedNoncesAreUnique() {
+    void generateUsesOnlyAllowedCharacters() {
+        String nonce = RttNonce.generate(new SecureRandom());
+
+        assertTrue(nonce.matches("[A-Za-z0-9_-]{43}"));
+    }
+
+    @Test
+    void generateProducesUniqueNonces() {
         SecureRandom random = new SecureRandom();
         Set<String> nonces = new HashSet<>();
 
         for (int i = 0; i < 10_000; i++) {
-            assertTrue(nonces.add(RttNonce.generate(random)));
+            nonces.add(RttNonce.generate(random));
+        }
+
+        assertEquals(10_000, nonces.size());
+    }
+
+    @Test
+    void acceptsValidNonce() {
+        assertTrue(RttNonce.isWellFormed(VALID_NONCE_1));
+        assertTrue(RttNonce.isWellFormed(VALID_NONCE_2));
+        assertTrue(RttNonce.isWellFormed(VALID_NONCE_3));
+    }
+
+    @Test
+    void acceptsEveryAllowedCharacter() {
+        String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                + "abcdefghijklmnopqrstuvwxyz"
+                + "0123456789_-";
+
+        for (char character : alphabet.toCharArray()) {
+            assertTrue(
+                    RttNonce.isWellFormed(String.valueOf(character).repeat(43)),
+                    () -> "Rejected allowed character: " + character);
         }
     }
 
@@ -43,34 +77,19 @@ class RttNonceTest {
     }
 
     @Test
-    void rejectsWrongLength() {
+    void rejectsIncorrectLengths() {
+        assertFalse(RttNonce.isWellFormed(""));
         assertFalse(RttNonce.isWellFormed("A".repeat(42)));
         assertFalse(RttNonce.isWellFormed("A".repeat(44)));
     }
 
     @Test
-    void rejectsDots() {
-        assertFalse(RttNonce.isWellFormed("A".repeat(42) + "."));
-        assertFalse(RttNonce.isWellFormed("x.revoked"));
-    }
-
-    @Test
-    void rejectsPadding() {
-        assertFalse(RttNonce.isWellFormed("A".repeat(42) + "="));
-    }
-
-    @Test
-    void rejectsNonBase64UrlCharacters() {
-        assertFalse(RttNonce.isWellFormed("+".repeat(43)));
-        assertFalse(RttNonce.isWellFormed("/".repeat(43)));
-    }
-
-    @Test
-    void acceptsValidBase64UrlCharacters() {
-        assertTrue(RttNonce.isWellFormed("A".repeat(43)));
-        assertTrue(RttNonce.isWellFormed("a".repeat(43)));
-        assertTrue(RttNonce.isWellFormed("0".repeat(43)));
-        assertTrue(RttNonce.isWellFormed("-".repeat(43)));
-        assertTrue(RttNonce.isWellFormed("_".repeat(43)));
+    void rejectsInvalidCharacters() {
+        assertFalse(RttNonce.isWellFormed(VALID_NONCE_1.substring(0, 42) + "="));
+        assertFalse(RttNonce.isWellFormed(VALID_NONCE_1.substring(0, 42) + "."));
+        assertFalse(RttNonce.isWellFormed(VALID_NONCE_1.substring(0, 42) + "+"));
+        assertFalse(RttNonce.isWellFormed(VALID_NONCE_1.substring(0, 42) + "/"));
+        assertFalse(RttNonce.isWellFormed(VALID_NONCE_1.substring(0, 42) + " "));
+        assertFalse(RttNonce.isWellFormed(VALID_NONCE_1.substring(0, 42) + "ä"));
     }
 }

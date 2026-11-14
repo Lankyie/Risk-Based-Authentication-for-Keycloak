@@ -17,6 +17,11 @@ public final class RttConstants {
     public static final int RTT_MAX_ROUNDS = 5;
     public static final int RTT_MAX_PLAUSIBLE_MS = 2000;
 
+    public static final int RATE_LIMIT_MAX_ENTRIES = 10_000;
+    public static final double RATE_LIMIT_CAPACITY = 24.0;
+    public static final double RATE_LIMIT_TOKENS_PER_MINUTE = 96.0;
+    public static final double NANOS_PER_MINUTE = 60_000_000_000.0;
+
     private RttConstants() {
     }
 }
