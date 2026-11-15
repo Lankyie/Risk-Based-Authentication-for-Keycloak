@@ -5,14 +5,14 @@ import java.util.Base64;
 
 public final class RttNonce {
     
-    private static final int RANDOM_BITES = 32;
+    private static final int RANDOM_BYTES = 32;
     private static final int NONCE_LENGTH = 43;
 
     private RttNonce() {
     }
 
     public static String generate(SecureRandom random) {
-        byte[] bytes = new byte[RANDOM_BITES];
+        byte[] bytes = new byte[RANDOM_BYTES];
         random.nextBytes(bytes);
 
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);

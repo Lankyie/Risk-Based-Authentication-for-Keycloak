@@ -56,22 +56,18 @@ public class RttResource {
         if (!IpAddressNormalizer.isResolved(ip)) {
             return gone();
         }
-
         if (!rttRateLimiter.tryAcquire(RttRateLimitKey.fromIp(ip))) {
             return tooManyRequests();
         }
-
         if (!RttNonce.isWellFormed(nonce)) {
             return gone();
         }
 
         Map<String, String> rawState = session.singleUseObjects().remove(RttConstants.STATE_KEY_PREFIX + nonce);
         RttState state = RttState.fromMap(rawState);
-
         if (state == null || state.isChainEnd()) {
             return gone();
         }
-
         if (!ip.equals(state.ip())) {
             return gone();
         }
@@ -82,7 +78,11 @@ public class RttResource {
         session.singleUseObjects().put(RttConstants.STATE_KEY_PREFIX + next, RttConstants.NONCE_TTL_SECONDS,
                 nextState.toMap());
 
-        return response(Response.ok(next));
+        Response.ResponseBuilder response = Response.ok(next);
+        if (nextState.isChainEnd()) {
+            response.header(RttConstants.FINAL_HEADER, "true");
+        }
+        return response(response);
     }
 
     private Response response(Response.ResponseBuilder builder) {

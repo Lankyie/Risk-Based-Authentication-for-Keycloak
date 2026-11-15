@@ -9,6 +9,7 @@ public final class RttConstants {
     public static final String STATE_MIN = "min";
     public static final String STATE_IP = "ip";
     public static final String STATE_ROUNDS = "rounds";
+    public static final String FINAL_HEADER = "rba-rtt-final";
 
     public static final long NO_SAMPLE = -1L;
 

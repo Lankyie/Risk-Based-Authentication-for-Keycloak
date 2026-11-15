@@ -48,8 +48,8 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
 
     static final Requirement[] requirementChoices = { Requirement.REQUIRED, Requirement.DISABLED };
     private static final RbaFeatureExtractor FEATURE_EXTRACTOR = new RbaFeatureExtractor();
-    private static UserAgentAnalyzerComponent userAgentComponent;
-    private static GeoIpComponent geoIpComponent;
+    private UserAgentAnalyzerComponent userAgentComponent;
+    private GeoIpComponent geoIpComponent;
 
     private static final String MAX_HISTORY_ROWS = "max-history-rows";
     private static final String TOFU_MODE = "tofu-mode";
@@ -61,10 +61,12 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
     private static final String RBA_MODEL = "rba-model";
     private static final String RTT_ENABLED = "rtt-enabled";
 
-    private static int maxHistoryRows;
-    private static RttMeasurementProvider rttMeasurementProvider;
-    private static ScoringModel scoringModel;
-    private static boolean rttEnabled;
+    private int maxHistoryRows;
+    private RttMeasurementProvider rttMeasurementProvider;
+    private ScoringModel scoringModel;
+    private boolean rttEnabled;
+    private long geoIpReloadIntervalMs;
+    private TofuPolicy tofuPolicy;
 
     private static final int DEFAULT_MAX_HISTORY_ROWS = 10_000;
     private static final int DEFAULT_GEOIP_RELOAD_INTERVAL_MINUTES = 15;
@@ -78,9 +80,6 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
     private static final String TOFU_PREFIX = "tofu-";
     private static final String GEOIP_RELOAD_INTERVAL_MINUTES = "geoip-reload-interval-minutes";
     private static final List<String> SUPPORTED_MODELS = List.of("SIMPLE", "EXTEND", "FNN");
-
-    private static long geoIpReloadIntervalMs;
-    private static TofuPolicy tofuPolicy;
 
     @Override
     public Authenticator create(KeycloakSession session) {
