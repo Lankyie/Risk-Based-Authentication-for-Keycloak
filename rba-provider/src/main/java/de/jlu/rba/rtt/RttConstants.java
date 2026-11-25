@@ -10,6 +10,8 @@ public final class RttConstants {
     public static final String STATE_IP = "ip";
     public static final String STATE_ROUNDS = "rounds";
     public static final String FINAL_HEADER = "rba-rtt-final";
+    //Used as the hidden form field name in rba-rtt.js to submit the final nonce to the authenticator
+    public static final String NONCE_FIELD_NAME = "rba-rtt-nonce";
 
     public static final long NO_SAMPLE = -1L;
 

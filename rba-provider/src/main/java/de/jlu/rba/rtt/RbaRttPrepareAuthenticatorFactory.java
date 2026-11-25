@@ -3,6 +3,7 @@ package de.jlu.rba.rtt;
 import java.util.Collections;
 import java.util.List;
 
+import org.jboss.logging.Logger;
 import org.keycloak.Config.Scope;
 import org.keycloak.authentication.Authenticator;
 import org.keycloak.authentication.AuthenticatorFactory;
@@ -12,6 +13,8 @@ import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.provider.ProviderConfigProperty;
 
 public class RbaRttPrepareAuthenticatorFactory implements AuthenticatorFactory {
+
+    private static final Logger logger = Logger.getLogger(RbaRttPrepareAuthenticatorFactory.class);
 
     public static final String PROVIDER_ID = "rba-rtt-prepare";
     public static final String RTT_ENABLED = "rtt-enabled";
@@ -36,6 +39,9 @@ public class RbaRttPrepareAuthenticatorFactory implements AuthenticatorFactory {
     @Override
     public void init(Scope config) {
         rttEnabled = config.getBoolean(RTT_ENABLED, false);
+
+        logger.infof("RBA: script delivery (rba-rtt-prepare) rtt-enabled=%s", rttEnabled);
+
     }
 
     @Override

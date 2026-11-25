@@ -11,19 +11,29 @@
 
     var FINAL_HEADER = 'rba-rtt-final';
     var TIMEOUT_MS = 2000;
+    var FIELD_NAME = 'rba-rtt-nonce';
 
-    function round(url) {
+    async function round(url) {
         var controller = new AbortController();
         var timeout = setTimeout(function () {
             controller.abort();
         }, TIMEOUT_MS);
 
-        return fetch(url, {
-            cache: 'no-store',
-            signal: controller.signal
-        }).finally(function () {
+        try {
+            var response = await fetch(url, {
+                cache: 'no-store',
+                signal: controller.signal
+            });
+            var body = await response.text();
+
+            return {
+                status: response.status,
+                final: response.headers.get(FINAL_HEADER) !== null,
+                body: body
+            };
+        } finally {
             clearTimeout(timeout);
-        });
+        }
     }
 
     function realmBasePath() {
@@ -50,34 +60,33 @@
                 return;
             }
 
-            var response = await round(base + 'start');
+            var step = await round(base + 'start');
 
-            if (response.status !== 200) {
+            if (step.status !== 200) {
                 return;
             }
 
-            var nonce = await response.text();
-
             var field = document.createElement('input');
             field.type = 'hidden';
-            field.name = "rba-rtt-nonce";
-            field.value = nonce;
+            field.name = FIELD_NAME;
+            field.value = step.body;
             form.appendChild(field);
 
             while (true) {
-                response = await round(base + encodeURIComponent(field.value));
+                step = await round(base + encodeURIComponent(field.value));
 
-                if (response.status !== 200) {
+                if (step.status !== 200) {
                     return;
                 }
 
-                field.value = await response.text();
+                field.value = step.body;
 
-                if (response.headers.get(FINAL_HEADER) !== null) {
+                if (step.final) {
                     return;
                 }
             }
-        } catch (_) {
+        } catch (e) {
+            console.debug('rba-rtt prepare failed', e);
         }
     }
 

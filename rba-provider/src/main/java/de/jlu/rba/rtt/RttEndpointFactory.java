@@ -28,7 +28,7 @@ public class RttEndpointFactory implements RealmResourceProviderFactory {
     public void init(Scope config) {
         enabled = config.getBoolean(RbaRttPrepareAuthenticatorFactory.RTT_ENABLED, false);        
 
-        logger.infof("RBA: RTT endpoint enabled=%s", enabled);
+        logger.infof("RBA: RTT endpoint rtt-enabled=%s", enabled);
     }
 
     @Override
