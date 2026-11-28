@@ -125,6 +125,11 @@ public class RbaAuthenticator implements Authenticator {
          }
       }
 
+      RttMeasurement rttMeasurement = null;
+      if (rttEnabled) {
+         rttMeasurement = rttMeasurementProvider.measure(context, normalizedIp, gate);
+      }
+
       if (!gate.canScore()) {
          logger.debugf(
                "RBA sources unavailable for realm=%s user=%s: %s. Failing closed by denying login.",
@@ -132,11 +137,6 @@ public class RbaAuthenticator implements Authenticator {
          recordOutcome(context, RbaOutcome.SOURCE_UNAVAILABLE);
          context.failure(AuthenticationFlowError.INTERNAL_ERROR);
          return;
-      }
-
-      RttMeasurement rttMeasurement = null;
-      if (rttEnabled) {
-         rttMeasurement = rttMeasurementProvider.measure(context);
       }
 
       LoginContext loginContext = assemble(normalizedIp, rawUserAgent, userAgentFeatures.browser(),

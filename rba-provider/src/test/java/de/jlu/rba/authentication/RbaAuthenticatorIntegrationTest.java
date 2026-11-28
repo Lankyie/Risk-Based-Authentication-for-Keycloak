@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
@@ -60,6 +61,8 @@ import de.jlu.rba.model.RiskEngine;
 import de.jlu.rba.model.RiskScore;
 import de.jlu.rba.model.RiskSource;
 import de.jlu.rba.model.RttMeasurement;
+import de.jlu.rba.model.RttReason;
+import de.jlu.rba.model.ScoringGate;
 import de.jlu.rba.model.ScoringModel;
 import de.jlu.rba.model.SimpleRiskEngine;
 import de.jlu.rba.model.StatEdge;
@@ -456,8 +459,8 @@ class RbaAuthenticatorIntegrationTest {
 
       @Test
       void enabledRttPassesBucketToEngine() {
-            when(rttMeasurementProvider.measure(context))
-                        .thenReturn(new RttMeasurement(" 42 ", "25"));
+            when(rttMeasurementProvider.measure(eq(context), eq(REMOTE_ADDR), any(ScoringGate.class)))
+                        .thenReturn(RttMeasurement.measured(42));
 
             try (var ignored = statistics(history(20))) {
                   authenticator(
@@ -475,31 +478,10 @@ class RbaAuthenticatorIntegrationTest {
       }
 
       @Test
-      void enabledRttWithoutMeasurementScoresUnresolvedBucket() {
-            when(rttMeasurementProvider.measure(context)).thenReturn(null);
-
-            try (var ignored = statistics(history(20))) {
-                  authenticator(
-                              TofuMode.LOG_AND_ALLOW,
-                              mainThresholds(),
-                              tofuThresholds(),
-                              true,
-                              extractor(REMOTE_ADDR))
-                              .authenticate(context);
-            }
-
-            assertEquals(
-                        FeatureValues.UNRESOLVED,
-                        capturedContext(riskEngine).features().getValue(FeatureKey.RTT_BUCKET));
-
-            verify(context).success();
-      }
-
-      @Test
       void disabledRttNeverMeasures() {
             run(history(20));
 
-            verify(rttMeasurementProvider, never()).measure(any());
+            verify(rttMeasurementProvider, never()).measure(any(), any(), any());
       }
 
       @Test
@@ -843,25 +825,6 @@ class RbaAuthenticatorIntegrationTest {
       }
 
       @Test
-      void assembleWithRttStoresRawAndBucket() {
-            LoginContext result = RbaAuthenticator.assemble(
-                        REMOTE_ADDR,
-                        USER_AGENT,
-                        BROWSER,
-                        OS,
-                        DEVICE_TYPE,
-                        COUNTRY,
-                        ASN,
-                        REALM_ID,
-                        USER_ID,
-                        Instant.parse("2026-03-01T12:00:00Z"),
-                        new RttMeasurement(" 42 ", "25"));
-
-            assertEquals("25", result.features().getValue(FeatureKey.RTT_BUCKET));
-            assertEquals(" 42 ", result.metadata().rttRaw());
-      }
-
-      @Test
       void assembleContainsExpectedFeatures() {
             LoginContext result = RbaAuthenticator.assemble(
                         REMOTE_ADDR,
@@ -984,6 +947,68 @@ class RbaAuthenticatorIntegrationTest {
             assertEquals(
                         Optional.of(TofuMode.LOG_AND_ALLOW),
                         policy.modeFor(history(1, 1)));
+      }
+
+      @Test
+      void enabledRttWithSentinelMeasurementScoresUnresolvedBucket() {
+            when(rttMeasurementProvider.measure(eq(context), eq(REMOTE_ADDR), any(ScoringGate.class)))
+                        .thenReturn(RttMeasurement.sentinel(RttReason.MISSING_FIELD));
+
+            try (var ignored = statistics(history(20))) {
+                  authenticator(
+                              TofuMode.LOG_AND_ALLOW,
+                              mainThresholds(),
+                              tofuThresholds(),
+                              true,
+                              extractor(REMOTE_ADDR))
+                              .authenticate(context);
+            }
+
+            assertEquals(
+                        FeatureValues.UNRESOLVED,
+                        capturedContext(riskEngine).features().getValue(FeatureKey.RTT_BUCKET));
+
+            verify(context).success();
+      }
+
+      @Test
+      void rttStoreFailureFailsClosed() {
+            doAnswer(invocation -> {
+                  ScoringGate gate = invocation.getArgument(2);
+                  gate.record(RiskSource.RTT_STORE, "RTT store remove failed");
+                  return RttMeasurement.sentinel(RttReason.STORE_UNAVAILABLE);
+            }).when(rttMeasurementProvider).measure(eq(context), eq(REMOTE_ADDR), any(ScoringGate.class));
+
+            authenticator(
+                        TofuMode.LOG_AND_ALLOW,
+                        mainThresholds(),
+                        tofuThresholds(),
+                        true,
+                        extractor(REMOTE_ADDR))
+                        .authenticate(context);
+
+            assertOutcome(RbaOutcome.SOURCE_UNAVAILABLE);
+            verify(context).failure(AuthenticationFlowError.INTERNAL_ERROR);
+            assertNotScored();
+      }
+
+      @Test
+      void assembleWithRttStoresRawAndBucket() {
+            LoginContext result = RbaAuthenticator.assemble(
+                        REMOTE_ADDR,
+                        USER_AGENT,
+                        BROWSER,
+                        OS,
+                        DEVICE_TYPE,
+                        COUNTRY,
+                        ASN,
+                        REALM_ID,
+                        USER_ID,
+                        Instant.parse("2026-03-01T12:00:00Z"),
+                        RttMeasurement.measured(42));
+
+            assertEquals("25", result.features().getValue(FeatureKey.RTT_BUCKET));
+            assertEquals("42", result.metadata().rttRaw());
       }
 
       private void assertFailsClosed() {
