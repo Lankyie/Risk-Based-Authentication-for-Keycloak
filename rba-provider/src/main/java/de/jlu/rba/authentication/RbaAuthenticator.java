@@ -128,6 +128,9 @@ public class RbaAuthenticator implements Authenticator {
       RttMeasurement rttMeasurement = null;
       if (rttEnabled) {
          rttMeasurement = rttMeasurementProvider.measure(context, normalizedIp, gate);
+         if (!rttMeasurement.reason().isMeasured()) {
+            logger.debugf("RBA RTT: measurement unresolved for realm=%s user=%s: reason=%s", realmId, userId, rttMeasurement.reason());
+         }
       }
 
       if (!gate.canScore()) {

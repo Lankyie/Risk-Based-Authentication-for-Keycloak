@@ -54,7 +54,8 @@
                 return;
             }
 
-            var form = document.querySelector('form#kc-form-login') || document.querySelector('form[action*="login-actions/authenticate"]');
+            var passwordInput = document.querySelector('form#kc-form-login input[type="password"], form[action*="login-actions/authenticate"] input[type="password"]');
+            var form = passwordInput ? passwordInput.closest('form') : null;
 
             if (!form) {
                 return;
