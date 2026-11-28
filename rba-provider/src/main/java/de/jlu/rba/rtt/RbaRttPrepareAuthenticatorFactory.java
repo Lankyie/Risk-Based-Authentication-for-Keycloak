@@ -17,7 +17,6 @@ public class RbaRttPrepareAuthenticatorFactory implements AuthenticatorFactory {
     private static final Logger logger = Logger.getLogger(RbaRttPrepareAuthenticatorFactory.class);
 
     public static final String PROVIDER_ID = "rba-rtt-prepare";
-    public static final String RTT_ENABLED = "rtt-enabled";
 
     private boolean rttEnabled;
 
@@ -38,10 +37,8 @@ public class RbaRttPrepareAuthenticatorFactory implements AuthenticatorFactory {
 
     @Override
     public void init(Scope config) {
-        rttEnabled = config.getBoolean(RTT_ENABLED, false);
-
-        logger.infof("RBA: script delivery (rba-rtt-prepare) rtt-enabled=%s", rttEnabled);
-
+        this.rttEnabled = RttConfig.resolveFromSource(config, "authenticator/" + PROVIDER_ID);
+        logger.infof("RBA RTT Prepare Authenticator initialized: rtt-enabled=%s (from %s)", this.rttEnabled, RttConfig.SOURCE_LABEL);
     }
 
     @Override

@@ -32,6 +32,7 @@ import de.jlu.rba.model.SimpleRiskEngine;
 import de.jlu.rba.model.Thresholds;
 import de.jlu.rba.model.TofuMode;
 import de.jlu.rba.model.TofuPolicy;
+import de.jlu.rba.rtt.RttConfig;
 import de.jlu.rba.rtt.RttConstants;
 import de.jlu.rba.rtt.RttMeasurementProvider;
 import de.jlu.rba.userAgent.DeviceTypeResolver;
@@ -59,7 +60,6 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
     private static final String RISK_THRESHOLD_REJECT_LOGINS = "risk-threshold-reject-logins";
     private static final String RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED = "risk-threshold-reject-logins-activated";
     private static final String RBA_MODEL = "rba-model";
-    private static final String RTT_ENABLED = "rtt-enabled";
 
     private int maxHistoryRows;
     private RttMeasurementProvider rttMeasurementProvider;
@@ -75,7 +75,6 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
     private static final double DEFAULT_RISK_THRESHOLD_REJECT_LOGINS = 0.8;
     private static final boolean DEFAULT_RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED = true;
     private static final String DEFAULT_SCORING_ENGINE = "EXTEND";
-    private static final boolean DEFAULT_RTT_ENABLED = false;
 
     private static final String TOFU_PREFIX = "tofu-";
     private static final String GEOIP_RELOAD_INTERVAL_MINUTES = "geoip-reload-interval-minutes";
@@ -105,7 +104,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
             userAgentComponent = new UserAgentAnalyzerComponent(null, false);
         }
 
-        rttEnabled = config.getBoolean(RTT_ENABLED, DEFAULT_RTT_ENABLED);
+        this.rttEnabled = RttConfig.resolvePrimary(config);
 
         if (rttEnabled) {
             rttMeasurementProvider = new RttMeasurementProvider(RttConstants.RTT_MAX_PLAUSIBLE_MS, RttConstants.RTT_MIN_ROUNDS);

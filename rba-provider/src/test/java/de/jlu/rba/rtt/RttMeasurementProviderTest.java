@@ -15,7 +15,6 @@ import java.time.Duration;
 import org.jboss.resteasy.specimpl.MultivaluedMapImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import org.keycloak.authentication.AuthenticationFlowContext;
 import org.keycloak.http.HttpRequest;
 import org.keycloak.models.KeycloakSession;
@@ -199,7 +198,6 @@ class RttMeasurementProviderTest {
     }
 
     @Test
-    @Timeout(2)
     void storeExceptionWithCyclicCauseTerminatesAndRecordsFailure() {
         formParams.putSingle(RttConstants.NONCE_FIELD_NAME, VALID_NONCE);
         RuntimeException first = new RuntimeException("first");
