@@ -1,6 +1,6 @@
 package de.jlu.rba.persistence;
 
-import de.jlu.rba.model.LoginContext;
+import de.jlu.rba.model.feature.LoginContext;
 import jakarta.persistence.EntityManager;
 
 public class LoginHistoryWriter {

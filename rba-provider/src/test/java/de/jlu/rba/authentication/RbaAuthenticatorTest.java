@@ -23,10 +23,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.keycloak.models.RealmModel;
 
-import de.jlu.rba.model.RiskEngine;
-import de.jlu.rba.model.ScoringModel;
-import de.jlu.rba.model.TofuMode;
-import de.jlu.rba.model.TofuPolicy;
+import de.jlu.rba.model.decision.TofuMode;
+import de.jlu.rba.model.decision.TofuPolicy;
+import de.jlu.rba.model.engine.RiskEngine;
+import de.jlu.rba.model.engine.ScoringModel;
 
 class RbaAuthenticatorTest {
 

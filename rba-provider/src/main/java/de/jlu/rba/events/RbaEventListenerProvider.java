@@ -10,8 +10,8 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserSessionModel;
 
-import de.jlu.rba.model.FeatureValues;
-import de.jlu.rba.model.LoginContext;
+import de.jlu.rba.model.feature.FeatureValues;
+import de.jlu.rba.model.feature.LoginContext;
 import de.jlu.rba.persistence.LoginContextCodec;
 import de.jlu.rba.persistence.LoginFailureWriter;
 import de.jlu.rba.persistence.LoginHistoryWriter;

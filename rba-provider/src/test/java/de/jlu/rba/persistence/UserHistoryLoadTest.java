@@ -9,11 +9,11 @@ import java.time.temporal.ChronoUnit;
 
 import org.junit.jupiter.api.Test;
 
-import de.jlu.rba.model.FeatureKey;
-import de.jlu.rba.model.FeatureValues;
-import de.jlu.rba.model.LoginContext;
-import de.jlu.rba.model.StatEdge;
-import de.jlu.rba.model.UserHistory;
+import de.jlu.rba.model.feature.FeatureKey;
+import de.jlu.rba.model.feature.FeatureValues;
+import de.jlu.rba.model.feature.LoginContext;
+import de.jlu.rba.model.stats.StatEdge;
+import de.jlu.rba.model.stats.UserHistory;
 
 class UserHistoryLoadTest extends PersistenceTestBase {
 

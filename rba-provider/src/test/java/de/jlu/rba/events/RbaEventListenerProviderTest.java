@@ -2,7 +2,6 @@ package de.jlu.rba.events;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -34,9 +33,7 @@ import org.keycloak.tracing.NoopTracingProvider;
 import org.keycloak.tracing.TracingProvider;
 import org.mockito.ArgumentCaptor;
 
-import de.jlu.rba.model.FeatureKey;
-import de.jlu.rba.model.FeatureLength;
-import de.jlu.rba.model.FeatureValues;
+import de.jlu.rba.model.feature.FeatureKey;
 import de.jlu.rba.persistence.LoginContextCodec;
 import de.jlu.rba.persistence.LoginContextFixtures;
 import de.jlu.rba.persistence.RbaLoginFailureEntity;

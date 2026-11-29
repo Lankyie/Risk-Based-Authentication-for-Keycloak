@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.keycloak.models.KeycloakContext;
 import org.keycloak.models.KeycloakSession;
 
-import de.jlu.rba.model.FeatureValues;
+import de.jlu.rba.model.feature.FeatureValues;
 import jakarta.ws.rs.core.HttpHeaders;
 
 class RbaFeatureExtractorTest {

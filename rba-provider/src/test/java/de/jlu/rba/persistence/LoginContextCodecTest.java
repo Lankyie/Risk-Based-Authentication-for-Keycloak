@@ -8,9 +8,9 @@ import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
 
-import de.jlu.rba.model.FeatureKey;
-import de.jlu.rba.model.FeatureValues;
-import de.jlu.rba.model.LoginContext;
+import de.jlu.rba.model.feature.FeatureKey;
+import de.jlu.rba.model.feature.FeatureValues;
+import de.jlu.rba.model.feature.LoginContext;
 
 class LoginContextCodecTest {
 

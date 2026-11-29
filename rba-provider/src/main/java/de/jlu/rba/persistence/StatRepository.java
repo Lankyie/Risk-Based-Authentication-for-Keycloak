@@ -8,9 +8,9 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 
-import de.jlu.rba.model.FeatureKey;
-import de.jlu.rba.model.StatEdge;
-import de.jlu.rba.model.UserHistory;
+import de.jlu.rba.model.feature.FeatureKey;
+import de.jlu.rba.model.stats.StatEdge;
+import de.jlu.rba.model.stats.UserHistory;
 import jakarta.persistence.EntityManager;
 
 public class StatRepository {

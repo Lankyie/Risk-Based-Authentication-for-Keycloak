@@ -2,9 +2,9 @@ package de.jlu.rba.persistence;
 
 import java.time.Instant;
 
-import de.jlu.rba.model.FeatureKey;
-import de.jlu.rba.model.FeatureValues;
-import de.jlu.rba.model.StatEdge;
+import de.jlu.rba.model.feature.FeatureKey;
+import de.jlu.rba.model.feature.FeatureValues;
+import de.jlu.rba.model.stats.StatEdge;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 

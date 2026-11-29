@@ -13,11 +13,11 @@ import java.lang.reflect.Field;
 import org.junit.jupiter.api.Test;
 
 import de.jlu.rba.TestConfigScope;
-import de.jlu.rba.model.ExtendRiskEngine;
-import de.jlu.rba.model.FnnRiskEngine;
-import de.jlu.rba.model.ScoringModel;
-import de.jlu.rba.model.SimpleRiskEngine;
-import de.jlu.rba.model.TofuPolicy;
+import de.jlu.rba.model.decision.TofuPolicy;
+import de.jlu.rba.model.engine.ExtendRiskEngine;
+import de.jlu.rba.model.engine.FnnRiskEngine;
+import de.jlu.rba.model.engine.ScoringModel;
+import de.jlu.rba.model.engine.SimpleRiskEngine;
 
 class RbaAuthenticatorFactoryScoringRegressionTest {
 

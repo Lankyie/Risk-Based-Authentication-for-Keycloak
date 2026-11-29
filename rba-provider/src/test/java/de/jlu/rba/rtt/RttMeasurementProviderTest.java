@@ -20,10 +20,10 @@ import org.keycloak.http.HttpRequest;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.SingleUseObjectProvider;
 
-import de.jlu.rba.model.RiskSource;
-import de.jlu.rba.model.RttMeasurement;
-import de.jlu.rba.model.RttReason;
-import de.jlu.rba.model.ScoringGate;
+import de.jlu.rba.model.feature.RttMeasurement;
+import de.jlu.rba.model.feature.RttReason;
+import de.jlu.rba.model.source.RiskSource;
+import de.jlu.rba.model.source.ScoringGate;
 import jakarta.ws.rs.core.MultivaluedMap;
 
 class RttMeasurementProviderTest {

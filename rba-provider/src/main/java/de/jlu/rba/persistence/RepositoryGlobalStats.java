@@ -2,9 +2,9 @@ package de.jlu.rba.persistence;
 
 import java.util.Objects;
 
-import de.jlu.rba.model.FeatureKey;
-import de.jlu.rba.model.GlobalStats;
-import de.jlu.rba.model.StatEdge;
+import de.jlu.rba.model.feature.FeatureKey;
+import de.jlu.rba.model.stats.GlobalStats;
+import de.jlu.rba.model.stats.StatEdge;
 
 public final class RepositoryGlobalStats implements GlobalStats {
 

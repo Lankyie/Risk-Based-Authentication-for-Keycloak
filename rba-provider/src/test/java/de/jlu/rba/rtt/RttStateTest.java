@@ -11,7 +11,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import de.jlu.rba.model.FeatureValues;
+import de.jlu.rba.model.feature.FeatureValues;
 
 class RttStateTest {
 

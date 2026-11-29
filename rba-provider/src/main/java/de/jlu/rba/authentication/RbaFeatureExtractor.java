@@ -5,9 +5,9 @@ import java.util.List;
 import org.jboss.logging.Logger;
 import org.keycloak.models.KeycloakSession;
 
-import de.jlu.rba.model.FeatureKey;
-import de.jlu.rba.model.FeatureValues;
-import de.jlu.rba.model.IpAddressNormalizer;
+import de.jlu.rba.model.feature.FeatureKey;
+import de.jlu.rba.model.feature.FeatureValues;
+import de.jlu.rba.model.feature.IpAddressNormalizer;
 import jakarta.ws.rs.core.HttpHeaders;
 
 public class RbaFeatureExtractor {

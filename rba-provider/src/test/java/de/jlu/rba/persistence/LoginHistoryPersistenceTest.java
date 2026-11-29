@@ -10,8 +10,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-import de.jlu.rba.model.FeatureKey;
-import de.jlu.rba.model.LoginContext;
+import de.jlu.rba.model.feature.FeatureKey;
+import de.jlu.rba.model.feature.LoginContext;
 
 class LoginHistoryPersistenceTest extends PersistenceTestBase {
 

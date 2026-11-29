@@ -4,7 +4,7 @@ import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.HexFormat;
 
-import de.jlu.rba.model.IpAddressNormalizer;
+import de.jlu.rba.model.feature.IpAddressNormalizer;
 
 public final class RttRateLimitKey {
 

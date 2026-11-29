@@ -10,9 +10,9 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import de.jlu.rba.model.FeatureKey;
-import de.jlu.rba.model.LoginContext;
-import de.jlu.rba.model.StatEdge;
+import de.jlu.rba.model.feature.FeatureKey;
+import de.jlu.rba.model.feature.LoginContext;
+import de.jlu.rba.model.stats.StatEdge;
 
 class StatRepositoryTest extends PersistenceTestBase {
 

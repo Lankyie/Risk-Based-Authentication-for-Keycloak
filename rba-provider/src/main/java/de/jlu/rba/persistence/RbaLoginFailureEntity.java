@@ -1,6 +1,6 @@
 package de.jlu.rba.persistence;
 
-import de.jlu.rba.model.FeatureLength;
+import de.jlu.rba.model.feature.FeatureLength;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;

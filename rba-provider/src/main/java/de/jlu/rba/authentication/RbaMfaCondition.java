@@ -6,7 +6,7 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
 
-import de.jlu.rba.model.RiskDecision;
+import de.jlu.rba.model.decision.RiskDecision;
 
 public class RbaMfaCondition implements ConditionalAuthenticator {
     

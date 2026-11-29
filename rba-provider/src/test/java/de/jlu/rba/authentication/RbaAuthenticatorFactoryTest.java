@@ -14,8 +14,8 @@ import org.junit.jupiter.api.Test;
 import org.keycloak.models.KeycloakSession;
 
 import de.jlu.rba.TestConfigScope;
-import de.jlu.rba.model.TofuMode;
-import de.jlu.rba.model.TofuPolicy;
+import de.jlu.rba.model.decision.TofuMode;
+import de.jlu.rba.model.decision.TofuPolicy;
 
 class RbaAuthenticatorFactoryTest {
 

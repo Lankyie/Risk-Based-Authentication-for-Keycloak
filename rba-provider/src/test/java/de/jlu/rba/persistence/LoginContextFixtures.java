@@ -5,10 +5,10 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
-import de.jlu.rba.model.EventMetadata;
-import de.jlu.rba.model.FeatureKey;
-import de.jlu.rba.model.FeatureValues;
-import de.jlu.rba.model.LoginContext;
+import de.jlu.rba.model.feature.EventMetadata;
+import de.jlu.rba.model.feature.FeatureKey;
+import de.jlu.rba.model.feature.FeatureValues;
+import de.jlu.rba.model.feature.LoginContext;
 
 public final class LoginContextFixtures {
 

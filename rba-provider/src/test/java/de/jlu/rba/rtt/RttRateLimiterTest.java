@@ -6,7 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
-import de.jlu.rba.model.IpAddressNormalizer;
+
+import de.jlu.rba.model.feature.IpAddressNormalizer;
 
 class RttRateLimiterTest {
 

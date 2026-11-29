@@ -21,7 +21,7 @@ import org.keycloak.models.KeycloakContext;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.SingleUseObjectProvider;
 
-import de.jlu.rba.model.IpAddressNormalizer;
+import de.jlu.rba.model.feature.IpAddressNormalizer;
 import jakarta.ws.rs.core.Response;
 
 class RttResourceTest {

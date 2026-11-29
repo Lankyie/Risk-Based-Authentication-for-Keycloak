@@ -5,7 +5,7 @@ import java.util.Map;
 
 import org.keycloak.models.KeycloakSession;
 
-import de.jlu.rba.model.IpAddressNormalizer;
+import de.jlu.rba.model.feature.IpAddressNormalizer;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;

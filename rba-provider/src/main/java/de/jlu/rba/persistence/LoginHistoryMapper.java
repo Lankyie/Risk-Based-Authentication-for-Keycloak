@@ -4,11 +4,11 @@ import java.util.UUID;
 
 import org.jboss.logging.Logger;
 
-import de.jlu.rba.model.FeatureKey;
-import de.jlu.rba.model.FeatureLength;
-import de.jlu.rba.model.FeatureValues;
-import de.jlu.rba.model.LoginContext;
-import de.jlu.rba.model.ValueSurrogate;
+import de.jlu.rba.model.feature.FeatureKey;
+import de.jlu.rba.model.feature.FeatureLength;
+import de.jlu.rba.model.feature.FeatureValues;
+import de.jlu.rba.model.feature.LoginContext;
+import de.jlu.rba.model.feature.ValueSurrogate;
 
 public class LoginHistoryMapper {
 

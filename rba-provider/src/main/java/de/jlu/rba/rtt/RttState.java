@@ -2,7 +2,7 @@ package de.jlu.rba.rtt;
 
 import java.util.Map;
 
-import de.jlu.rba.model.IpAddressNormalizer;
+import de.jlu.rba.model.feature.IpAddressNormalizer;
 
 public record RttState(long tSend, long min, String ip, int rounds) {
 

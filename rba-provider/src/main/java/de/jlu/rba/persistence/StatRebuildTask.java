@@ -119,7 +119,7 @@ public class StatRebuildTask implements ScheduledTask {
         try {
             vacuumThread.join(VACUUM_JOIN_TIMEOUT_MS);
             if (vacuumThread.isAlive()) {
-                logger.warnf("RBA statistics Vacuum (ANALYZE) did not finisch within %d ms, continuing without waiting.", VACUUM_JOIN_TIMEOUT_MS);
+                logger.warnf("RBA statistics Vacuum (ANALYZE) did not finish within %d ms, continuing without waiting.", VACUUM_JOIN_TIMEOUT_MS);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
