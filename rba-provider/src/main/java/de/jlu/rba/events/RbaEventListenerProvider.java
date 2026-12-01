@@ -10,6 +10,7 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserSessionModel;
 
+import de.jlu.rba.authentication.RbaErrorCodes;
 import de.jlu.rba.model.feature.FeatureValues;
 import de.jlu.rba.model.feature.LoginContext;
 import de.jlu.rba.persistence.LoginContextCodec;
@@ -80,6 +81,10 @@ public class RbaEventListenerProvider implements EventListenerProvider {
         String realmId = event.getRealmId();
         String userId = event.getUserId();
 
+        if (RbaErrorCodes.isRbaError(event.getError())) {
+            logger.debugf("Skipping RBA login failure record for realm=%s user=%s error=%s.", realmId, userId, event.getError());
+            return;
+        }
         if (realmId == null || realmId.isBlank() || userId == null || userId.isBlank()) {
             logger.debugf("Skipping RBA login failure without realm/user identity.");
             return;

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -15,6 +16,9 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.keycloak.common.ClientConnection;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.events.Event;
@@ -32,10 +36,13 @@ import org.keycloak.models.UserSessionProvider;
 import org.keycloak.tracing.NoopTracingProvider;
 import org.keycloak.tracing.TracingProvider;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedConstruction;
 
+import de.jlu.rba.authentication.RbaErrorCodes;
 import de.jlu.rba.model.feature.FeatureKey;
 import de.jlu.rba.persistence.LoginContextCodec;
 import de.jlu.rba.persistence.LoginContextFixtures;
+import de.jlu.rba.persistence.LoginFailureWriter;
 import de.jlu.rba.persistence.RbaLoginFailureEntity;
 import de.jlu.rba.persistence.RbaLoginHistoryEntity;
 import jakarta.persistence.EntityManager;
@@ -516,6 +523,28 @@ class RbaEventListenerProviderTest {
 
         verify(userSession)
                 .removeNote(RbaEventListenerProvider.FEATURES_NOTE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            RbaErrorCodes.RBA_REJECTED,
+            RbaErrorCodes.RBA_SOURCE_UNAVAILABLE
+    })
+    void recordLoginFailureSkipsRbaErrors(String errorCode) {
+        Event event = new Event();
+        event.setType(EventType.LOGIN_ERROR);
+        event.setRealmId(REALM_ID);
+        event.setUserId(USER_ID);
+        event.setError(errorCode);
+        event.setTime(1_700_000_000_000L);
+
+        try (MockedConstruction<LoginFailureWriter> writerConstruction = mockConstruction(LoginFailureWriter.class)) {
+            listener.onEvent(event);
+
+            assertEquals(0, writerConstruction.constructed().size());
+        }
+
+        verify(session, never()).getProvider(JpaConnectionProvider.class);
     }
 
     private void withNote(String encoded) {

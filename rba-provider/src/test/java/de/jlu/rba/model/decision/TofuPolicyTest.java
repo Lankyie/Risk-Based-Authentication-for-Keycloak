@@ -54,6 +54,14 @@ class TofuPolicyTest {
                 policy.modeFor(history(1, 1)));
     }
 
+    @ParameterizedTest
+    @EnumSource(TofuMode.class)
+    void firstHistoryRowUsesConfiguredTofuMode(TofuMode mode) {
+        TofuPolicy policy = new TofuPolicy(mode, 12, model);
+
+        assertEquals(Optional.of(mode), policy.modeFor(history(1, 1)));
+    }
+
     @Test
     void windowCountsLoadedRowsNotTotalLogins() {
         TofuPolicy policy = new TofuPolicy(TofuMode.SIMPLE, 12, model);

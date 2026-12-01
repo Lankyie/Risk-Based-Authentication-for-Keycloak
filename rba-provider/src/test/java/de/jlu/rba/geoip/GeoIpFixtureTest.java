@@ -4,10 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -28,9 +31,12 @@ import org.keycloak.Config.Scope;
 import org.keycloak.authentication.AuthenticationFlowContext;
 import org.keycloak.authentication.AuthenticationFlowError;
 import org.keycloak.authentication.Authenticator;
+import org.keycloak.events.EventBuilder;
 import org.keycloak.models.KeycloakSession;
+import org.mockito.InOrder;
 
 import de.jlu.rba.authentication.RbaAuthenticatorFactory;
+import de.jlu.rba.authentication.RbaErrorCodes;
 import de.jlu.rba.model.feature.FeatureValues;
 import jakarta.ws.rs.core.HttpHeaders;
 
@@ -150,13 +156,18 @@ class GeoIpFixtureTest {
          when(context.getUser().getId())
                .thenReturn("user-123");
 
+         EventBuilder eventBuilder = context.getEvent();
+
          authenticator.authenticate(context);
 
-         verify(context)
-               .failure(AuthenticationFlowError.INTERNAL_ERROR);
+         InOrder inOrder = inOrder(eventBuilder, context);
+         inOrder.verify(eventBuilder).error(RbaErrorCodes.RBA_SOURCE_UNAVAILABLE);
+         inOrder.verify(context).forkWithErrorMessage(argThat(message -> "password".equals(message.getField())
+               && "invalidUserMessage".equals(message.getMessage())));
 
-         verify(context, never())
-               .success();
+         verify(context, never()).failure(any(AuthenticationFlowError.class));
+         verify(context, never()).failure(any(AuthenticationFlowError.class), any());
+         verify(context, never()).success();
       } finally {
          factory.close();
       }

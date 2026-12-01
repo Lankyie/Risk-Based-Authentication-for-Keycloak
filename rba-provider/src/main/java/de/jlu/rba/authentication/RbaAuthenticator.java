@@ -14,12 +14,15 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.jboss.logging.Logger;
 import org.keycloak.authentication.AuthenticationFlowContext;
-import org.keycloak.authentication.AuthenticationFlowError;
 import org.keycloak.authentication.Authenticator;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
+import org.keycloak.models.credential.OTPCredentialModel;
+import org.keycloak.models.utils.FormMessage;
+import org.keycloak.services.messages.Messages;
+import org.keycloak.services.validation.Validation;
 
 import com.maxmind.geoip2.exception.GeoIp2Exception;
 
@@ -134,11 +137,18 @@ public class RbaAuthenticator implements Authenticator {
       }
 
       if (!gate.canScore()) {
-         logger.debugf(
-               "RBA sources unavailable for realm=%s user=%s: %s. Failing closed by denying login.",
-               realmId, userId, gate.getFailures());
          recordOutcome(context, RbaOutcome.SOURCE_UNAVAILABLE);
-         context.failure(AuthenticationFlowError.INTERNAL_ERROR);
+         
+         if (user.credentialManager().isConfiguredFor(OTPCredentialModel.TYPE)) {
+            logger.debugf("RBA sources unavailable for realm=%s user=%s: %s. Falling back to MFA challenge.", realmId, userId, gate.getFailures());
+            context.getAuthenticationSession().setAuthNote(DECISION_NOTE, RiskDecision.MFA.name());
+            context.getEvent().detail(DECISION_DETAIL, RiskDecision.MFA.name());
+            context.success();
+         } else {
+            logger.debugf("RBA sources unavailable for realm=%s user=%s: %s. Failing closed by denying login.", realmId, userId, gate.getFailures());
+            rejectWithoutCounting(context, RbaErrorCodes.RBA_SOURCE_UNAVAILABLE);
+         }
+         
          return;
       }
 
@@ -216,7 +226,7 @@ public class RbaAuthenticator implements Authenticator {
             logger.warnf("RBA rejected login for realm=%s user=%s: outcome=%s score=%.6f, mode=%s.", realmId, userId,
                   outcome, scoreValue,
                   tofuLabel);
-            context.failure(AuthenticationFlowError.ACCESS_DENIED);
+            rejectWithoutCounting(context, RbaErrorCodes.RBA_REJECTED);
          }
          case MFA, ALLOW -> {
             markForHistory(context, loginContext);
@@ -301,6 +311,11 @@ public class RbaAuthenticator implements Authenticator {
 
    private static void recordOutcome(AuthenticationFlowContext context, RbaOutcome outcome) {
       context.getEvent().detail(OUTCOME_DETAIL, outcome.name());
+   }
+
+   private static void rejectWithoutCounting(AuthenticationFlowContext context, String errorCode) {
+      context.getEvent().error(errorCode);
+      context.forkWithErrorMessage(new FormMessage(Validation.FIELD_PASSWORD, Messages.INVALID_USER));
    }
 
    @Override
