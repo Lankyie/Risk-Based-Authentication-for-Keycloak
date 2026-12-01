@@ -67,6 +67,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
     private boolean rttEnabled;
     private long geoIpReloadIntervalMs;
     private TofuPolicy tofuPolicy;
+    private volatile KeycloakSessionFactory sessionFactory;
 
     private static final int DEFAULT_MAX_HISTORY_ROWS = 10_000;
     private static final int DEFAULT_GEOIP_RELOAD_INTERVAL_MINUTES = 15;
@@ -107,7 +108,8 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
         this.rttEnabled = RttConfig.resolvePrimary(config);
 
         if (rttEnabled) {
-            rttMeasurementProvider = new RttMeasurementProvider(RttConstants.RTT_MAX_PLAUSIBLE_MS, RttConstants.RTT_MIN_ROUNDS);
+            rttMeasurementProvider = new RttMeasurementProvider(RttConstants.RTT_MAX_PLAUSIBLE_MS,
+                    RttConstants.RTT_MIN_ROUNDS);
             logger.infof("RttMeasurement initialized with %d ms at most per round.", RttConstants.RTT_MAX_PLAUSIBLE_MS);
         } else {
             rttMeasurementProvider = null;
@@ -186,6 +188,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
 
     @Override
     public void postInit(KeycloakSessionFactory factory) {
+        this.sessionFactory = factory;
         KeycloakModelUtils.runJobInTransaction(factory, session -> {
             TimerProvider timer = session.getProvider(TimerProvider.class);
             timer.scheduleTask(taskSession -> geoIpComponent.reloadIfChanged(), geoIpReloadIntervalMs,
@@ -210,7 +213,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
 
     @Override
     public Requirement[] getRequirementChoices() {
-        return requirementChoices;
+        return requirementChoices.clone();
     }
 
     @Override
@@ -235,6 +238,18 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
 
     @Override
     public void close() {
+        KeycloakSessionFactory factory = this.sessionFactory;
+        this.sessionFactory = null;
+
+        if (factory != null) {
+            KeycloakModelUtils.runJobInTransaction(factory, session -> {
+                TimerProvider timer = session.getProvider(TimerProvider.class);
+                if (timer != null) {
+                    timer.cancelTask(GEOIP_RELOAD_TASK);
+                }
+            });
+        }
+
         if (geoIpComponent != null) {
             geoIpComponent.close();
         }

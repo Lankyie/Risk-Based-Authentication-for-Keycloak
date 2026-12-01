@@ -11,17 +11,15 @@ import de.jlu.rba.model.feature.FeatureValues;
 
 public final class UserHistory {
 
-    private final long totalLogins;
     private final long loadedRows;
     private final boolean truncated;
     private final Map<FeatureKey, Map<String, Long>> marginal;
     private final Map<StatEdge, Map<String, Map<String, Long>>> conditional;
     private final Map<FeatureKey, Long> observations;
 
-    private UserHistory(long totalLogins, long loadedRows, boolean truncated,
+    private UserHistory(long loadedRows, boolean truncated,
             Map<FeatureKey, Map<String, Long>> marginal,
             Map<StatEdge, Map<String, Map<String, Long>>> conditional) {
-        this.totalLogins = totalLogins;
         this.loadedRows = loadedRows;
         this.truncated = truncated;
         this.marginal = marginal;
@@ -30,11 +28,7 @@ public final class UserHistory {
     }
 
     public static UserHistory empty() {
-        return new UserHistory(0L, 0L, false, Map.of(), Map.of());
-    }
-
-    public long totalLogins() {
-        return totalLogins;
+        return new UserHistory(0L, false, Map.of(), Map.of());
     }
 
     public long loadedRows() {
@@ -136,11 +130,11 @@ public final class UserHistory {
             return value == null || FeatureValues.UNRESOLVED.equals(value);
         }
 
-        public UserHistory build(long totalLogins) {
+        public UserHistory build() {
             Map<FeatureKey, Map<String, Long>> immutableMarginal = immutableMarginal();
             Map<StatEdge, Map<String, Map<String, Long>>> immutableConditional = immutableConditional();
 
-            return new UserHistory(totalLogins, loadedRows, truncated, immutableMarginal, immutableConditional);
+            return new UserHistory(loadedRows, truncated, immutableMarginal, immutableConditional);
         }
 
         private Map<FeatureKey, Map<String, Long>> immutableMarginal() {

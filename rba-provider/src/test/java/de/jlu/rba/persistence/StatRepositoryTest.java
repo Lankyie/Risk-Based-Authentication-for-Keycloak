@@ -173,20 +173,6 @@ class StatRepositoryTest extends PersistenceTestBase {
     }
 
     @Test
-    void shouldFailLoudlyForFeatureWithoutMarginalEdge() {
-        for (FeatureKey key : FeatureKey.values()) {
-            boolean hasMarginal = false;
-            for (StatEdge edge : StatEdge.values()) {
-                hasMarginal |= edge.isMarginal() && edge.child() == key;
-            }
-            if (!hasMarginal) {
-                assertThrows(IllegalArgumentException.class,
-                        () -> repository.count("realm-a", key, "anything"), "feature " + key);
-            }
-        }
-    }
-
-    @Test
     void shouldRebuildNestingEdges() {
         assertTrue(repository.nodeCount("realm-a", StatEdge.ASN_GIVEN_COUNTRY, "DE", "asn-1") >= 2,
                 "nesting edge ASN_GIVEN_COUNTRY was not rebuilt");
@@ -219,5 +205,23 @@ class StatRepositoryTest extends PersistenceTestBase {
 
     private static String ua(String raw) {
         return FeatureKey.UA_STRING.toAggregateValue(raw);
+    }
+
+    @Test
+    void shouldFailLoudlyForFeatureWithoutMarginalEdge() {
+        for (FeatureKey key : FeatureKey.values()) {
+            boolean hasMarginal = false;
+            for (StatEdge edge : StatEdge.values()) {
+                hasMarginal |= edge.isMarginal() && edge.child() == key;
+            }
+            if (!hasMarginal) {
+                IllegalArgumentException ex = assertThrows(
+                        IllegalArgumentException.class,
+                        () -> repository.count("realm-a", key, "anything"),
+                        "feature " + key);
+                assertTrue(ex.getMessage().contains(key.name()),
+                        "expected feature key " + key + " in message: " + ex.getMessage());
+            }
+        }
     }
 }

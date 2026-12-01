@@ -36,6 +36,7 @@ import org.keycloak.authentication.AuthenticationFlowError;
 import org.keycloak.common.ClientConnection;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.events.EventBuilder;
+import org.keycloak.models.AuthenticationExecutionModel.Requirement;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.SubjectCredentialManager;
@@ -225,6 +226,21 @@ class RbaAuthenticatorTest {
                 verify(fixture.context, never()).forkWithErrorMessage(any());
                 verify(fixture.context, never()).failure(any(AuthenticationFlowError.class));
                 verify(fixture.context, never()).failure(any(AuthenticationFlowError.class), any());
+        }
+
+        @Test
+        void getRequirementChoicesReturnsIndependentCopy() {
+                RbaAuthenticatorFactory rbaFactory = new RbaAuthenticatorFactory();
+                Requirement[] first = rbaFactory.getRequirementChoices();
+                Requirement original = first[0];
+                Requirement replacement = original == Requirement.REQUIRED
+                                ? Requirement.ALTERNATIVE
+                                : Requirement.REQUIRED;
+
+                first[0] = replacement;
+
+                Requirement[] second = rbaFactory.getRequirementChoices();
+                assertEquals(original, second[0]);
         }
 
         private static void assertFailsClosed(

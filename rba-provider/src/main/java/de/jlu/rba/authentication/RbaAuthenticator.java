@@ -132,23 +132,26 @@ public class RbaAuthenticator implements Authenticator {
       if (rttEnabled) {
          rttMeasurement = rttMeasurementProvider.measure(context, normalizedIp, gate);
          if (!rttMeasurement.reason().isMeasured()) {
-            logger.debugf("RBA RTT: measurement unresolved for realm=%s user=%s: reason=%s", realmId, userId, rttMeasurement.reason());
+            logger.debugf("RBA RTT: measurement unresolved for realm=%s user=%s: reason=%s", realmId, userId,
+                  rttMeasurement.reason());
          }
       }
 
       if (!gate.canScore()) {
          recordOutcome(context, RbaOutcome.SOURCE_UNAVAILABLE);
-         
+
          if (user.credentialManager().isConfiguredFor(OTPCredentialModel.TYPE)) {
-            logger.debugf("RBA sources unavailable for realm=%s user=%s: %s. Falling back to MFA challenge.", realmId, userId, gate.getFailures());
+            logger.debugf("RBA sources unavailable for realm=%s user=%s: %s. Falling back to MFA challenge.", realmId,
+                  userId, gate.getFailures());
             context.getAuthenticationSession().setAuthNote(DECISION_NOTE, RiskDecision.MFA.name());
             context.getEvent().detail(DECISION_DETAIL, RiskDecision.MFA.name());
             context.success();
          } else {
-            logger.debugf("RBA sources unavailable for realm=%s user=%s: %s. Failing closed by denying login.", realmId, userId, gate.getFailures());
+            logger.debugf("RBA sources unavailable for realm=%s user=%s: %s. Failing closed by denying login.", realmId,
+                  userId, gate.getFailures());
             rejectWithoutCounting(context, RbaErrorCodes.RBA_SOURCE_UNAVAILABLE);
          }
-         
+
          return;
       }
 
@@ -162,10 +165,10 @@ public class RbaAuthenticator implements Authenticator {
       long start = System.nanoTime();
       UserHistory history = repository.loadUserHistory(realmId, userId);
       if (history.isTruncated()) {
-         logger.debugf("RBA history truncated for realm=%s user=%s: scored on %d of %d logins.", realmId, userId,
-               history.loadedRows(), history.totalLogins());
+         logger.debugf("RBA history truncated for realm=%s user=%s: scored on %d logins.", realmId, userId,
+               history.loadedRows());
       }
-      logger.debugf("RBA history load: user_total=%d in %d ms", history.totalLogins(),
+      logger.debugf("RBA history load: user_rows=%d in %d ms", history.loadedRows(),
             (System.nanoTime() - start) / 1_000_000);
 
       Optional<TofuMode> tofu = tofuPolicy.modeFor(history);
@@ -181,9 +184,7 @@ public class RbaAuthenticator implements Authenticator {
          outcome = RbaOutcome.TOFU;
       } else {
          ScoringModel model = tofu.isPresent() ? tofuPolicy.scoringModel() : scoringModel;
-         if (model != null && model.engine() != null) {
-            modelId = model.engine().modelId();
-         }
+         modelId = model.engine().modelId();
          GlobalStats globalStats = new RepositoryGlobalStats(repository, realmId);
          try {
             RiskScore riskScore = model.engine().score(loginContext, history, globalStats);

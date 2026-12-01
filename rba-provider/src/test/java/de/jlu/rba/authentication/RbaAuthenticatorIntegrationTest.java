@@ -876,6 +876,31 @@ class RbaAuthenticatorIntegrationTest {
             verify(context, never()).failure(any(AuthenticationFlowError.class), any());
       }
 
+      @Test
+      void regularScoringRecordsModelDetail() {
+            scoreMain(MFA);
+            when(riskEngine.modelId()).thenReturn("EXTEND");
+
+            run(history(20));
+
+            assertOutcome(RbaOutcome.SCORED);
+            verify(event).detail(RbaAuthenticator.MODEL_DETAIL, "EXTEND");
+      }
+
+      @Test
+      void simpleTofuRecordsTofuEngineModelIdAsModelDetail() {
+            stubScore(tofuEngine, 1.0);
+            when(tofuEngine.modelId()).thenReturn("SIMPLE");
+
+            try (var ignored = statistics(history(TOFU_THRESHOLD - 1))) {
+                  authenticator(TofuMode.SIMPLE).authenticate(context);
+            }
+
+            assertOutcome(RbaOutcome.TOFU);
+            verify(event).detail(RbaAuthenticator.MODEL_DETAIL, "SIMPLE");
+            verify(riskEngine, never()).score(any(), any(), any());
+      }
+
       private void run(UserHistory history) {
             try (var ignored = statistics(history)) {
                   authenticator().authenticate(context);
@@ -1049,7 +1074,7 @@ class RbaAuthenticatorIntegrationTest {
             for (int i = 0; i < rowCount; i++) {
                   builder.addRow(row);
             }
-            UserHistory populatedHistory = builder.build(rowCount);
+            UserHistory populatedHistory = builder.build();
 
             RiskEngine tofu = tofuMode == TofuMode.SIMPLE
                         ? new SimpleRiskEngine(FeatureWeightingsFactory.defaultWeightings(false))
@@ -1091,15 +1116,11 @@ class RbaAuthenticatorIntegrationTest {
             for (int i = 0; i < loadedRows; i++) {
                   builder.addRow(Map.of());
             }
-            return builder.build(totalLogins);
+            return builder.build();
       }
 
       private MockedConstruction<StatRepository> statistics(UserHistory history) {
             return statistics(history, 100L, 10L, 0L);
-      }
-
-      private MockedConstruction<StatRepository> statistics(UserHistory history, long globalObservations) {
-            return statistics(history, 100L, 10L, globalObservations);
       }
 
       private MockedConstruction<StatRepository> statistics(

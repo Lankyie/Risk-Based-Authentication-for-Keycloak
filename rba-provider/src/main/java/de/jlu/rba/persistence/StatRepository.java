@@ -137,7 +137,7 @@ public class StatRepository {
         public UserHistory loadUserHistory(String realmId, String userId) {
                 Optional<StatWindow> statWindow = window(realmId);
                 if (statWindow.isEmpty()) {
-                        return new UserHistory.Builder().build(0L);
+                        return new UserHistory.Builder().build();
                 }
 
                 StringBuilder columns = new StringBuilder();
@@ -182,9 +182,7 @@ public class StatRepository {
                                 builder.addRow(values);
                         });
                 }
-
-                long totalLogins = Math.min(rowCount.get(), maxHistoryRows);
-                return builder.build(totalLogins);
+                return builder.build();
         }
 
         private static long toLong(Object value) {
@@ -197,6 +195,6 @@ public class StatRepository {
                                 return edge;
                         }
                 }
-                throw new IllegalArgumentException("No marginal StatEdge for feature ");
+                throw new IllegalArgumentException("No marginal StatEdge for feature " + key);
         }
 }

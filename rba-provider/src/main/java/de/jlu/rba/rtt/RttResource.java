@@ -1,7 +1,9 @@
 package de.jlu.rba.rtt;
 
+import java.net.InetAddress;
 import java.security.SecureRandom;
 import java.util.Map;
+import java.util.Optional;
 
 import org.keycloak.models.KeycloakSession;
 
@@ -29,14 +31,17 @@ public class RttResource {
     @GET
     @Path("start")
     public Response start() {
-        String ip = IpAddressNormalizer.normalize(session.getContext().getConnection().getRemoteAddr());
-        if (!IpAddressNormalizer.isResolved(ip)) {
+        Optional<InetAddress> parsed = IpAddressNormalizer.parse(session.getContext().getConnection().getRemoteAddr());
+        if (parsed.isEmpty()) {
             return gone();
         }
-        if (!rttRateLimiter.tryAcquire(RttRateLimitKey.fromIp(ip))) {
+
+        InetAddress address = parsed.get();
+        if (!rttRateLimiter.tryAcquire(RttRateLimitKey.fromIp(address))) {
             return tooManyRequests();
         }
 
+        String ip = address.getHostAddress();
         String nonce = RttNonce.generate(random);
         long tSend = System.currentTimeMillis();
 
@@ -52,11 +57,12 @@ public class RttResource {
     public Response complete(@PathParam("nonce") String nonce) {
         long tArrival = System.currentTimeMillis();
 
-        String ip = IpAddressNormalizer.normalize(session.getContext().getConnection().getRemoteAddr());
-        if (!IpAddressNormalizer.isResolved(ip)) {
+        Optional<InetAddress> parsed = IpAddressNormalizer.parse(session.getContext().getConnection().getRemoteAddr());
+        if (parsed.isEmpty()) {
             return gone();
         }
-        if (!rttRateLimiter.tryAcquire(RttRateLimitKey.fromIp(ip))) {
+        InetAddress address = parsed.get();
+        if (!rttRateLimiter.tryAcquire(RttRateLimitKey.fromIp(address))) {
             return tooManyRequests();
         }
         if (!RttNonce.isWellFormed(nonce)) {
@@ -68,6 +74,8 @@ public class RttResource {
         if (state == null || state.isChainEnd()) {
             return gone();
         }
+
+        String ip = address.getHostAddress();
         if (!ip.equals(state.ip())) {
             return gone();
         }

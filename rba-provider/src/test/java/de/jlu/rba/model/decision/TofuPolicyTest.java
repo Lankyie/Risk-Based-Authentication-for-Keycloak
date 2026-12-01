@@ -47,11 +47,11 @@ class TofuPolicyTest {
 
         assertEquals(
                 Optional.of(TofuMode.REQUIRE_MFA),
-                policy.modeFor(history(0, 0)));
+                policy.modeFor(history(0)));
 
         assertEquals(
                 Optional.empty(),
-                policy.modeFor(history(1, 1)));
+                policy.modeFor(history(1)));
     }
 
     @ParameterizedTest
@@ -59,14 +59,7 @@ class TofuPolicyTest {
     void firstHistoryRowUsesConfiguredTofuMode(TofuMode mode) {
         TofuPolicy policy = new TofuPolicy(mode, 12, model);
 
-        assertEquals(Optional.of(mode), policy.modeFor(history(1, 1)));
-    }
-
-    @Test
-    void windowCountsLoadedRowsNotTotalLogins() {
-        TofuPolicy policy = new TofuPolicy(TofuMode.SIMPLE, 12, model);
-        assertEquals(Optional.of(TofuMode.SIMPLE), policy.modeFor(history(5, 1_000)));
-        assertEquals(Optional.empty(), policy.modeFor(history(50, 0)));
+        assertEquals(Optional.of(mode), policy.modeFor(history(1)));
     }
 
     @ParameterizedTest
@@ -77,7 +70,7 @@ class TofuPolicyTest {
 
             assertEquals(
                     Optional.of(TofuMode.REQUIRE_MFA),
-                    policy.modeFor(history(0, 0)),
+                    policy.modeFor(history(0)),
                     "mode=" + mode + ", threshold=" + threshold);
         }
     }
@@ -85,47 +78,47 @@ class TofuPolicyTest {
     @Test
     void everyModeLeavesWindowAtThreshold() {
         for (TofuMode mode : TofuMode.values()) {
-            assertEquals(Optional.empty(), new TofuPolicy(mode, 12, model).modeFor(history(12, 12)), "mode " + mode);
+            assertEquals(Optional.empty(), new TofuPolicy(mode, 12, model).modeFor(history(12)), "mode " + mode);
         }
     }
 
     @Test
     void lastLoginBeforeThresholdIsInsideWindow() {
         assertEquals(Optional.of(TofuMode.SIMPLE),
-                new TofuPolicy(TofuMode.SIMPLE, 12, model).modeFor(history(11, 11)));
+                new TofuPolicy(TofuMode.SIMPLE, 12, model).modeFor(history(11)));
     }
 
     @Test
     void loginAtThresholdLeavesWindow() {
-        assertEquals(Optional.empty(), new TofuPolicy(TofuMode.SIMPLE, 12, model).modeFor(history(12, 12)));
+        assertEquals(Optional.empty(), new TofuPolicy(TofuMode.SIMPLE, 12, model).modeFor(history(12)));
     }
 
     @Test
     void hugeHistoryLeavesWindow() {
         assertEquals(Optional.empty(),
-                new TofuPolicy(TofuMode.SIMPLE, 12, model).modeFor(history(Long.MAX_VALUE, Long.MAX_VALUE)));
+                new TofuPolicy(TofuMode.SIMPLE, 12, model).modeFor(history(Long.MAX_VALUE)));
     }
 
     @Test
     void requireMfaIsReturnedInsideWindow() {
         TofuPolicy policy = new TofuPolicy(TofuMode.REQUIRE_MFA, 12, model);
-        assertEquals(Optional.of(TofuMode.REQUIRE_MFA), policy.modeFor(history(5, 5)));
-        assertEquals(Optional.empty(), policy.modeFor(history(12, 12)));
+        assertEquals(Optional.of(TofuMode.REQUIRE_MFA), policy.modeFor(history(5)));
+        assertEquals(Optional.empty(), policy.modeFor(history(12)));
     }
 
     @Test
     void maximumThresholdComparesWithoutOverflow() {
         TofuPolicy policy = new TofuPolicy(TofuMode.SIMPLE, Integer.MAX_VALUE, model);
-        assertEquals(Optional.of(TofuMode.SIMPLE), policy.modeFor(history(Integer.MAX_VALUE - 1L, 0)));
-        assertEquals(Optional.empty(), policy.modeFor(history(Integer.MAX_VALUE, 0)));
-        assertEquals(Optional.empty(), policy.modeFor(history(Integer.MAX_VALUE + 1L, 0)));
+        assertEquals(Optional.of(TofuMode.SIMPLE), policy.modeFor(history(Integer.MAX_VALUE - 1L)));
+        assertEquals(Optional.empty(), policy.modeFor(history(Integer.MAX_VALUE)));
+        assertEquals(Optional.empty(), policy.modeFor(history(Integer.MAX_VALUE + 1L)));
     }
 
     @Test
     void negativeLoadedRowsFailLoudly() {
         for (long rows : new long[] { -1, Long.MIN_VALUE }) {
             assertThrows(IllegalStateException.class,
-                    () -> new TofuPolicy(TofuMode.SIMPLE, 12, model).modeFor(history(rows, 0)), "rows " + rows);
+                    () -> new TofuPolicy(TofuMode.SIMPLE, 12, model).modeFor(history(rows)), "rows " + rows);
         }
     }
 
@@ -134,10 +127,9 @@ class TofuPolicyTest {
         assertEquals(model, new TofuPolicy(TofuMode.SIMPLE, 12, model).scoringModel());
     }
 
-    private static UserHistory history(long loadedRows, long totalLogins) {
+    private static UserHistory history(long loadedRows) {
         UserHistory history = mock(UserHistory.class);
         when(history.loadedRows()).thenReturn(loadedRows);
-        when(history.totalLogins()).thenReturn(totalLogins);
         return history;
     }
 }

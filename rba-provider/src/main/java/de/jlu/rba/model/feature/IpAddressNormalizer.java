@@ -2,6 +2,7 @@ package de.jlu.rba.model.feature;
 
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 import org.jboss.logging.Logger;
@@ -15,9 +16,9 @@ public final class IpAddressNormalizer {
     private IpAddressNormalizer() {
     }
 
-    public static String normalize(String rawIp) {
+    public static Optional<InetAddress> parse(String rawIp) {
         if (rawIp == null) {
-            return FeatureValues.UNRESOLVED;
+            return Optional.empty();
         }
 
         String trimmedIp = rawIp.trim();
@@ -29,7 +30,7 @@ public final class IpAddressNormalizer {
 
         if (trimmedIp.isEmpty() || !isLiteralCandidate(trimmedIp)) {
             logger.debugf("IP Address is not a literal candidate: %s", rawIp);
-            return FeatureValues.UNRESOLVED;
+            return Optional.empty();
         }
 
         try {
@@ -38,12 +39,19 @@ public final class IpAddressNormalizer {
                 cleanIP = cleanIP.substring(1, cleanIP.length() - 1);
             }
 
-            InetAddress inetAddress = InetAddress.getByName(cleanIP);
-            return inetAddress.getHostAddress();
+            return Optional.of(InetAddress.getByName(cleanIP));
         } catch (UnknownHostException e) {
             logger.debugf("IP Address resolution failed: %s", rawIp);
-            return FeatureValues.UNRESOLVED;
+            return Optional.empty();
         }
+    }
+
+    public static String normalize(String raw) {
+        return parse(raw).map(InetAddress::getHostAddress).orElse(FeatureValues.UNRESOLVED);
+    }
+
+    public static boolean isResolved(String ip) {
+        return ip != null && !ip.isBlank() && !FeatureValues.UNRESOLVED.equals(ip);
     }
 
     private static boolean isLiteralCandidate(String ip) {
@@ -89,8 +97,4 @@ public final class IpAddressNormalizer {
 
         return true;
     }
-
-    public static boolean isResolved(String ip) {
-        return ip != null && !ip.isBlank() && !FeatureValues.UNRESOLVED.equals(ip);
-    } 
 }

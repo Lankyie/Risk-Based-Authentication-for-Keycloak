@@ -42,7 +42,7 @@ public final class RbaMfaConditionFactory implements ConditionalAuthenticatorFac
 
     @Override 
     public Requirement[] getRequirementChoices() {
-        return REQUIREMENT_CHOICES;
+        return REQUIREMENT_CHOICES.clone();
     }
 
     @Override 

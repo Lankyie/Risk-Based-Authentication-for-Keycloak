@@ -232,7 +232,7 @@ class FnnRiskEngineTest {
         for (Map<FeatureKey, String> row : userRows()) {
             builder.addRow(aggregate(row));
         }
-        UserHistory truncated = builder.build(100);
+        UserHistory truncated = builder.build();
 
         double actual = engine.score(loginContext, truncated, globalStats).value();
 
@@ -379,7 +379,7 @@ class FnnRiskEngineTest {
             builder.addRow(aggregate(row));
         }
 
-        return builder.build(rows.size());
+        return builder.build();
     }
 
     private static Map<FeatureKey, String> aggregate(Map<FeatureKey, String> raw) {
@@ -421,7 +421,7 @@ class FnnRiskEngineTest {
                 builder.addRow(aggregatedRow);
             }
 
-            this.aggregate = builder.build(this.rows.size());
+            this.aggregate = builder.build();
         }
 
         @Override

@@ -8,6 +8,7 @@ import org.keycloak.connections.jpa.entityprovider.JpaEntityProvider;
 import org.keycloak.connections.jpa.entityprovider.JpaEntityProviderFactory;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
+import org.keycloak.provider.ProviderEventListener;
 
 import de.jlu.rba.events.RbaModelEventListener;
 
@@ -23,6 +24,9 @@ public class RbaJpaEntityProviderFactory implements JpaEntityProviderFactory {
     private static final int DEFAULT_RETENTION_INTERVAL_MINUTES = 2 * 60;
 
     private static final int MIN_REBUILD_INTERVAL_MINUTES = 3;
+
+    private volatile KeycloakSessionFactory sessionFactory;
+    private volatile RbaModelEventListener modelEventListener;
 
     private int lookbackDays;
     private long rebuildIntervalMs;
@@ -93,11 +97,24 @@ public class RbaJpaEntityProviderFactory implements JpaEntityProviderFactory {
 
     @Override
     public void postInit(KeycloakSessionFactory factory) {
-        factory.register(new RbaModelEventListener(lookbackDays, rebuildIntervalMs, retentionDays, retentionIntervalMs));
+        this.sessionFactory = factory;
+        RbaModelEventListener listener = new RbaModelEventListener(lookbackDays, rebuildIntervalMs, retentionDays,
+                retentionIntervalMs);
+        this.modelEventListener = listener;
+        factory.register(listener);
     }
 
     @Override
     public void close() {
+        KeycloakSessionFactory factory = this.sessionFactory;
+        ProviderEventListener listener = this.modelEventListener;
+
+        this.modelEventListener = null;
+        this.sessionFactory = null;
+        
+        if (factory != null && listener != null) {
+            factory.unregister(listener);
+        }
     }
 
     private static int calculateDefaultRetentionDays(int lookbackDays, long rebuildIntervalMs) {

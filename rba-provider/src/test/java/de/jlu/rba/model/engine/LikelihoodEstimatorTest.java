@@ -167,7 +167,7 @@ class LikelihoodEstimatorTest {
                 "ip-2", "asn-2", "AT", "ua-2",
                 "browser-2", "os-2", "mobile", "50"));
 
-        UserHistory history = builder.build(2);
+        UserHistory history = builder.build();
 
         LikelihoodEstimator estimator = new LikelihoodEstimator(
                 history,
@@ -196,7 +196,7 @@ class LikelihoodEstimatorTest {
                 "browser-2", "os-2", "mobile", "50"));
 
         LikelihoodEstimator estimator = new LikelihoodEstimator(
-                builder.build(2),
+                builder.build(),
                 globalStats(),
                 new LikelihoodConfiguration(false, true, UnseenModel.STAR));
 
@@ -232,7 +232,7 @@ class LikelihoodEstimatorTest {
                 "browser-1", "os-1", "desktop", "25"));
 
         LikelihoodEstimator estimator = new LikelihoodEstimator(
-                builder.build(1),
+                builder.build(),
                 globalStats(),
                 new LikelihoodConfiguration(false, false, UnseenModel.STAR));
 
@@ -258,7 +258,7 @@ class LikelihoodEstimatorTest {
                 "ip-3", "asn-2", "AT", "ua-3",
                 "browser-2", "os-2", "mobile", "75"));
 
-        UserHistory history = builder.build(3);
+        UserHistory history = builder.build();
 
         LikelihoodEstimator estimator = new LikelihoodEstimator(
                 history,
@@ -299,7 +299,7 @@ class LikelihoodEstimatorTest {
                 "ip-3", "asn-3", "AT", "ua-3",
                 "browser-2", "os-2", "tablet", "75"));
 
-        UserHistory history = builder.build(3);
+        UserHistory history = builder.build();
 
         LikelihoodEstimator estimator = new LikelihoodEstimator(
                 history,
@@ -336,7 +336,7 @@ class LikelihoodEstimatorTest {
                 "browser-1", "os-1", "desktop", "25"));
 
         LikelihoodEstimator estimator = new LikelihoodEstimator(
-                builder.build(1),
+                builder.build(),
                 globalStats(),
                 new LikelihoodConfiguration(true, true, UnseenModel.CHAIN));
 
@@ -406,7 +406,7 @@ class LikelihoodEstimatorTest {
         };
 
         LikelihoodEstimator estimator = new LikelihoodEstimator(
-                builder.build(2),
+                builder.build(),
                 stats,
                 new LikelihoodConfiguration(true, true, UnseenModel.CHAIN));
 
@@ -426,7 +426,7 @@ class LikelihoodEstimatorTest {
                 "browser-2", "os-2", "mobile", "50"));
 
         LikelihoodEstimator estimator = new LikelihoodEstimator(
-                builder.build(2),
+                builder.build(),
                 globalStats(),
                 LikelihoodConfiguration.fnn());
 
@@ -585,7 +585,7 @@ class LikelihoodEstimatorTest {
             builder.addRow(row);
         }
 
-        return builder.build(rows.length);
+        return builder.build();
     }
 
     private static LikelihoodEstimator unseenEstimator(

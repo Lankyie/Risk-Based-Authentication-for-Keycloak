@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.net.InetAddress;
+
 import org.junit.jupiter.api.Test;
 
 import de.jlu.rba.model.feature.IpAddressNormalizer;
@@ -49,11 +51,10 @@ class RttRateLimiterTest {
 
     @Test
     void ipv6AddressesInSame64PrefixShareBucket() {
-        // Kapazität 1, damit der Eimer beim ersten Zugriff sofort leer ist
         RttRateLimiter limiter = new RttRateLimiter(1, 1.0, 60.0);
 
-        String first = RttRateLimitKey.fromIp("2001:db8:1:2::1");
-        String second = RttRateLimitKey.fromIp("2001:db8:1:2::abcd");
+        String first = RttRateLimitKey.fromIp(parseIp("2001:db8:1:2::1"));
+        String second = RttRateLimitKey.fromIp(parseIp("2001:db8:1:2::abcd"));
 
         assertEquals(first, second);
 
@@ -65,8 +66,8 @@ class RttRateLimiterTest {
     void ipv6AddressesInDifferent64PrefixesHaveIndependentBuckets() {
         RttRateLimiter limiter = new RttRateLimiter(100, 1.0, 60.0);
 
-        String first = RttRateLimitKey.fromIp("2001:db8:1:2::1");
-        String second = RttRateLimitKey.fromIp("2001:db8:1:3::1");
+        String first = RttRateLimitKey.fromIp(parseIp("2001:db8:1:2::1"));
+        String second = RttRateLimitKey.fromIp(parseIp("2001:db8:1:3::1"));
 
         assertTrue(limiter.tryAcquire(first, 0));
         assertTrue(limiter.tryAcquire(second, 0));
@@ -74,22 +75,16 @@ class RttRateLimiterTest {
 
     @Test
     void differentIpv4AddressesHaveDifferentKeys() {
-        String first = RttRateLimitKey.fromIp(
-                IpAddressNormalizer.normalize("192.0.2.1"));
-
-        String second = RttRateLimitKey.fromIp(
-                IpAddressNormalizer.normalize("192.0.2.2"));
+        String first = RttRateLimitKey.fromIp(parseIp("192.0.2.1"));
+        String second = RttRateLimitKey.fromIp(parseIp("192.0.2.2"));
 
         assertNotEquals(first, second);
     }
 
     @Test
     void ipv4MappedIpv6UsesSameKeyAsIpv4() {
-        String ipv4 = RttRateLimitKey.fromIp(
-                IpAddressNormalizer.normalize("1.2.3.4"));
-
-        String mappedIpv6 = RttRateLimitKey.fromIp(
-                IpAddressNormalizer.normalize("::ffff:1.2.3.4"));
+        String ipv4 = RttRateLimitKey.fromIp(parseIp("1.2.3.4"));
+        String mappedIpv6 = RttRateLimitKey.fromIp(parseIp("::ffff:1.2.3.4"));
 
         assertEquals(ipv4, mappedIpv6);
     }
@@ -122,5 +117,9 @@ class RttRateLimiterTest {
 
         assertTrue(limiter.tryAcquire("first", 0));
         assertEquals(2, limiter.size());
+    }
+
+    private static InetAddress parseIp(String raw) {
+        return IpAddressNormalizer.parse(raw).orElseThrow();
     }
 }

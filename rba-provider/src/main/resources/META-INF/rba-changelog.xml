@@ -222,4 +222,12 @@
         </addColumn>
     </changeSet>
 
+    <changeSet id="rba-10-rba-login-failure-pk" author="jlu">
+        <addPrimaryKey
+            tableName="RBA_LOGIN_FAILURE"
+            columnNames="ID"
+            constraintName="PK_RBA_LOGIN_FAILURE">            
+        </addPrimaryKey>
+    </changeSet>
+
 </databaseChangeLog>

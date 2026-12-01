@@ -57,7 +57,7 @@ public class RbaRttPrepareAuthenticatorFactory implements AuthenticatorFactory {
 
     @Override
     public Requirement[] getRequirementChoices() {
-        return requirementChoices;
+        return requirementChoices.clone();
     }
 
     @Override

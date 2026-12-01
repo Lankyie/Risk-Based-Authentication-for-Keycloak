@@ -231,7 +231,7 @@ class ExtendRiskEngineTest {
         for (Map<FeatureKey, String> row : userRows()) {
             builder.addRow(aggregate(row));
         }
-        UserHistory truncated = builder.build(100);
+        UserHistory truncated = builder.build();
 
         assertFreeman(KNOWN_IP_RATIO, ipOnly.score(context(knownAttempt()), truncated, standardGlobal()).value());
     }
@@ -314,7 +314,7 @@ class ExtendRiskEngineTest {
             builder.addRow(rawUa);
         }
 
-        double withRawHistory = engine.score(context(knownAttempt()), builder.build(2), standardGlobal()).value();
+        double withRawHistory = engine.score(context(knownAttempt()), builder.build(), standardGlobal()).value();
         assertFreeman(KNOWN_IP_RATIO * knownGlobalUa() / backedOffLocalUa(), withRawHistory);
     }
 
@@ -529,7 +529,7 @@ class ExtendRiskEngineTest {
                 rows.add(row);
                 builder.addRow(row);
             }
-            this.aggregate = builder.build(rows.size());
+            this.aggregate = builder.build();
         }
 
         @Override
@@ -674,7 +674,7 @@ class ExtendRiskEngineTest {
         for (Map<FeatureKey, String> row : rows) {
             builder.addRow(aggregate(row));
         }
-        return builder.build(rows.size());
+        return builder.build();
     }
 
     private static LoginContext context(Map<FeatureKey, String> values) {

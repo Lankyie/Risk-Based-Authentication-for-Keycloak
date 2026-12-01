@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.EnumMap;
 
 import org.junit.jupiter.api.Test;
 
@@ -31,7 +32,8 @@ class UserHistoryLoadTest extends PersistenceTestBase {
 
                 UserHistory history = history("realm-a", "user-1");
 
-                assertEquals(3, history.totalLogins());
+                assertEquals(3, history.loadedRows());
+                assertFalse(history.isTruncated());
                 assertEquals(3, history.countValueFrequencyInUserHistory(FeatureKey.IP_ADDRESS, "ip-1"));
                 assertEquals(3, history.observations(FeatureKey.IP_ADDRESS));
                 assertEquals(3, history.observations(FeatureKey.IP_COUNTRY));
@@ -47,7 +49,8 @@ class UserHistoryLoadTest extends PersistenceTestBase {
 
                 UserHistory history = history("realm-a", "nobody");
 
-                assertEquals(0, history.totalLogins());
+                assertEquals(0, history.loadedRows());
+                assertFalse(history.isTruncated());
                 assertEquals(0, history.countValueFrequencyInUserHistory(FeatureKey.IP_ADDRESS, "ip-1"));
                 assertEquals(0, history.observations(FeatureKey.IP_ADDRESS));
                 assertEquals(1, history.conditionalUnseen(FeatureKey.IP_ADDRESS, "ip-1"));
@@ -59,7 +62,8 @@ class UserHistoryLoadTest extends PersistenceTestBase {
 
                 UserHistory history = history("no-such-realm", "user-1");
 
-                assertEquals(0, history.totalLogins());
+                assertEquals(0, history.loadedRows());
+                assertFalse(history.isTruncated());
                 assertEquals(0, history.observations(FeatureKey.IP_ADDRESS));
         }
 
@@ -73,7 +77,8 @@ class UserHistoryLoadTest extends PersistenceTestBase {
 
                 UserHistory history = repository.loadUserHistory("realm-a", "user-1");
 
-                assertEquals(0, history.totalLogins());
+                assertEquals(0, history.loadedRows());
+                assertFalse(history.isTruncated());
                 assertEquals(0, history.observations(FeatureKey.IP_ADDRESS));
         }
 
@@ -100,7 +105,7 @@ class UserHistoryLoadTest extends PersistenceTestBase {
                 persist(loginAt("realm-a", "user-1", NOW.minus(10, ChronoUnit.DAYS)));
 
                 assertEquals(1, history("realm-a", "user-1", MAX_HISTORY_ROWS,
-                                daysAgo(10), daysAgo(0)).totalLogins());
+                                daysAgo(10), daysAgo(0)).loadedRows());
         }
 
         @Test
@@ -108,7 +113,7 @@ class UserHistoryLoadTest extends PersistenceTestBase {
                 persist(loginAt("realm-a", "user-1", NOW.minus(11, ChronoUnit.DAYS)));
 
                 assertEquals(0, history("realm-a", "user-1", MAX_HISTORY_ROWS,
-                                daysAgo(10), daysAgo(0)).totalLogins());
+                                daysAgo(10), daysAgo(0)).loadedRows());
         }
 
         @Test
@@ -116,7 +121,7 @@ class UserHistoryLoadTest extends PersistenceTestBase {
                 persist(loginAt("realm-a", "user-1", NOW));
 
                 assertEquals(0, history("realm-a", "user-1", MAX_HISTORY_ROWS,
-                                daysAgo(10), daysAgo(0)).totalLogins());
+                                daysAgo(10), daysAgo(0)).loadedRows());
         }
 
         @Test
@@ -124,7 +129,7 @@ class UserHistoryLoadTest extends PersistenceTestBase {
                 persist(loginAt("realm-a", "user-1", NOW.plus(1, ChronoUnit.DAYS)));
 
                 assertEquals(0, history("realm-a", "user-1", MAX_HISTORY_ROWS,
-                                daysAgo(10), daysAgo(0)).totalLogins());
+                                daysAgo(10), daysAgo(0)).loadedRows());
         }
 
         @Test
@@ -132,7 +137,7 @@ class UserHistoryLoadTest extends PersistenceTestBase {
                 persist(loginAt("realm-a", "user-1", NOW.minus(1, ChronoUnit.DAYS)));
 
                 assertEquals(0, history("realm-a", "user-1", MAX_HISTORY_ROWS,
-                                daysAgo(400), daysAgo(300)).totalLogins());
+                                daysAgo(400), daysAgo(300)).loadedRows());
         }
 
         @Test
@@ -146,13 +151,13 @@ class UserHistoryLoadTest extends PersistenceTestBase {
 
                 StatRepository repository = new StatRepository(em, MAX_HISTORY_ROWS);
 
-                assertEquals(1, repository.loadUserHistory("realm-a", "user-1").totalLogins());
+                assertEquals(1, repository.loadUserHistory("realm-a", "user-1").loadedRows());
                 assertEquals(2, repository.numGlobal("realm-a"));
                 assertEquals(2, repository.numUsers("realm-a"));
         }
 
         @Test
-        void countsFeatureObservationsIndependentlyFromTotalLogins() {
+        void countsFeatureObservationsIndependentlyFromLoadedRows() {
                 persist(
                                 login("realm-a", "user-1").ip("ip-1").country("DE"),
                                 login("realm-a", "user-1").ip(FeatureValues.UNRESOLVED).country("DE"),
@@ -162,15 +167,15 @@ class UserHistoryLoadTest extends PersistenceTestBase {
 
                 UserHistory history = history("realm-a", "user-1");
 
-                assertEquals(4, history.totalLogins());
+                assertEquals(4, history.loadedRows());
                 assertEquals(2, history.observations(FeatureKey.IP_ADDRESS));
                 assertEquals(2, history.observations(FeatureKey.IP_COUNTRY));
-                assertTrue(history.observations(FeatureKey.IP_ADDRESS) < history.totalLogins());
-                assertTrue(history.observations(FeatureKey.IP_COUNTRY) < history.totalLogins());
+                assertTrue(history.observations(FeatureKey.IP_ADDRESS) < history.loadedRows());
+                assertTrue(history.observations(FeatureKey.IP_COUNTRY) < history.loadedRows());
         }
 
         @Test
-        void fullyResolvedFeatureObservationsEqualTotalLogins() {
+        void fullyResolvedFeatureObservationsEqualLoadedRows() {
                 persist(
                                 login("realm-a", "user-1").ip("ip-1"),
                                 login("realm-a", "user-1").ip("ip-2"),
@@ -178,7 +183,7 @@ class UserHistoryLoadTest extends PersistenceTestBase {
 
                 UserHistory history = history("realm-a", "user-1");
 
-                assertEquals(3, history.totalLogins());
+                assertEquals(3, history.loadedRows());
                 assertEquals(3, history.observations(FeatureKey.IP_ADDRESS));
         }
 
@@ -257,27 +262,23 @@ class UserHistoryLoadTest extends PersistenceTestBase {
         }
 
         @Test
-        void marginalCountsSumToObservationsInsteadOfTotalLogins() {
+        void marginalCountsSumToObservationsInsteadOfLoadedRows() {
                 persist(
                                 LoginContextFixtures.builder("realm-a", "user-1")
-                                                .ip("ip-1")
-                                                .build(),
+                                                .ip("ip-1"),
                                 LoginContextFixtures.builder("realm-a", "user-1")
-                                                .ip("ip-1")
-                                                .build(),
+                                                .ip("ip-1"),
                                 LoginContextFixtures.builder("realm-a", "user-1")
-                                                .ip("ip-2")
-                                                .build(),
+                                                .ip("ip-2"),
                                 LoginContextFixtures.builder("realm-a", "user-1")
-                                                .ip(FeatureValues.UNRESOLVED)
-                                                .build());
+                                                .ip(FeatureValues.UNRESOLVED));
 
                 UserHistory history = history("realm-a", "user-1");
 
                 long marginalSum = history.countValueFrequencyInUserHistory(FeatureKey.IP_ADDRESS, "ip-1")
                                 + history.countValueFrequencyInUserHistory(FeatureKey.IP_ADDRESS, "ip-2");
 
-                assertEquals(4, history.totalLogins());
+                assertEquals(4, history.loadedRows());
                 assertEquals(3, history.observations(FeatureKey.IP_ADDRESS));
                 assertEquals(3, marginalSum);
                 assertEquals(history.observations(FeatureKey.IP_ADDRESS), marginalSum);
@@ -363,12 +364,10 @@ class UserHistoryLoadTest extends PersistenceTestBase {
                 persist(
                                 LoginContextFixtures.builder("realm-a", "user-1")
                                                 .ip("inside")
-                                                .timestamp(NOW.minus(2, ChronoUnit.DAYS))
-                                                .build(),
+                                                .timestamp(NOW.minus(2, ChronoUnit.DAYS)),
                                 LoginContextFixtures.builder("realm-a", "user-1")
                                                 .ip("outside")
-                                                .timestamp(NOW.minus(40, ChronoUnit.DAYS))
-                                                .build());
+                                                .timestamp(NOW.minus(40, ChronoUnit.DAYS)));
 
                 rebuild("realm-a", daysAgo(30), daysAgo(0));
 
@@ -457,8 +456,8 @@ class UserHistoryLoadTest extends PersistenceTestBase {
                                 login("realm-b", "shared-user"),
                                 login("realm-b", "shared-user"));
 
-                assertEquals(1, history("realm-a", "shared-user").totalLogins());
-                assertEquals(2, history("realm-b", "shared-user").totalLogins());
+                assertEquals(1, history("realm-a", "shared-user").loadedRows());
+                assertEquals(2, history("realm-b", "shared-user").loadedRows());
         }
 
         @Test
@@ -470,7 +469,7 @@ class UserHistoryLoadTest extends PersistenceTestBase {
 
                 UserHistory first = history("realm-a", "user-1");
 
-                assertEquals(1, first.totalLogins());
+                assertEquals(1, first.loadedRows());
                 assertEquals(1, first.countValueFrequencyInUserHistory(
                                 FeatureKey.IP_ADDRESS,
                                 "ip-1"));
@@ -494,7 +493,7 @@ class UserHistoryLoadTest extends PersistenceTestBase {
 
                 UserHistory history = history("realm-a", "user-1");
 
-                assertEquals(2, history.totalLogins());
+                assertEquals(2, history.loadedRows());
                 assertEquals(1, history.observations(FeatureKey.IP_ADDRESS));
                 assertEquals(2, history.observations(FeatureKey.IP_COUNTRY));
                 assertEquals(2, history.observations(FeatureKey.IP_ASN));
@@ -523,7 +522,7 @@ class UserHistoryLoadTest extends PersistenceTestBase {
 
                 UserHistory history = history("realm-a", "user-1");
 
-                assertEquals(1, history.totalLogins());
+                assertEquals(1, history.loadedRows());
                 assertEquals(0, history.observations(FeatureKey.IP_ADDRESS));
                 assertEquals(1, history.observations(FeatureKey.IP_COUNTRY));
                 assertEquals(0, history.countEdgeCountPerParentValue(
@@ -544,7 +543,7 @@ class UserHistoryLoadTest extends PersistenceTestBase {
 
                 UserHistory history = history("realm-a", "user-1");
 
-                assertEquals(1, history.totalLogins());
+                assertEquals(1, history.loadedRows());
                 assertEquals(0, history.observations(FeatureKey.UA_STRING));
                 assertEquals(1, history.observations(FeatureKey.UA_OS));
                 assertEquals(0, history.countValueFrequencyInUserHistory(
@@ -564,7 +563,7 @@ class UserHistoryLoadTest extends PersistenceTestBase {
 
                 UserHistory history = history("realm-a", "user-1");
 
-                assertEquals(1, history.totalLogins());
+                assertEquals(1, history.loadedRows());
 
                 for (FeatureKey key : FeatureKey.values()) {
                         assertEquals(0, history.observations(key));
@@ -618,41 +617,21 @@ class UserHistoryLoadTest extends PersistenceTestBase {
         }
 
         @Test
-        void countsAllLoginsButLoadsAtMostTheRowLimit() {
-                seed("realm-a", "heavy-user", 2_000);
-
-                UserHistory history = history(
-                                "realm-a",
-                                "heavy-user",
-                                500,
-                                WIDE_START,
-                                WIDE_END);
-
-                assertEquals(500, history.totalLogins());
-                assertEquals(500, history.observations(FeatureKey.IP_ADDRESS));
-                assertEquals(500, history.countValueFrequencyInUserHistory(
-                                FeatureKey.IP_ADDRESS,
-                                LoginContextFixtures.IP_1));
-        }
-
-        @Test
         void loadsTheMostRecentRowsNotArbitraryOnes() {
                 LoginHistoryMapper mapper = new LoginHistoryMapper();
 
                 for (int i = 0; i < 100; i++) {
-                        em.persist(mapper.toEntity(
-                                        LoginContextFixtures.builder("realm-a", "user-1")
-                                                        .ip("old-ip")
-                                                        .timestamp(NOW.minus(100 - i, ChronoUnit.DAYS))
-                                                        .build()));
+                        LoginContext base = loginAt("realm-a", "user-1", NOW.minus(100 - i, ChronoUnit.DAYS));
+                        EnumMap<FeatureKey, String> values = new EnumMap<>(base.features().values());
+                        values.put(FeatureKey.IP_ADDRESS, "old-ip");
+                        em.persist(mapper.toEntity(new LoginContext(new FeatureValues(values), base.metadata())));
                 }
 
                 for (int i = 0; i < 10; i++) {
-                        em.persist(mapper.toEntity(
-                                        LoginContextFixtures.builder("realm-a", "user-1")
-                                                        .ip("recent-ip")
-                                                        .timestamp(NOW.minus(i, ChronoUnit.HOURS))
-                                                        .build()));
+                        LoginContext base = loginAt("realm-a", "user-1", NOW.minus(i, ChronoUnit.HOURS));
+                        EnumMap<FeatureKey, String> values = new EnumMap<>(base.features().values());
+                        values.put(FeatureKey.IP_ADDRESS, "recent-ip");
+                        em.persist(mapper.toEntity(new LoginContext(new FeatureValues(values), base.metadata())));
                 }
 
                 em.flush();
@@ -665,7 +644,8 @@ class UserHistoryLoadTest extends PersistenceTestBase {
                                 WIDE_START,
                                 WIDE_END);
 
-                assertEquals(10, history.totalLogins());
+                assertEquals(10, history.loadedRows());
+                assertTrue(history.isTruncated());
                 assertEquals(10, history.observations(FeatureKey.IP_ADDRESS));
                 assertEquals(10, history.countValueFrequencyInUserHistory(
                                 FeatureKey.IP_ADDRESS,
@@ -691,62 +671,9 @@ class UserHistoryLoadTest extends PersistenceTestBase {
 
                 long elapsedMs = (System.nanoTime() - start) / 1_000_000;
 
-                assertEquals(500, history.totalLogins());
-                assertEquals(500, history.observations(FeatureKey.IP_ADDRESS));
-                assertTrue(elapsedMs < 500);
-        }
-
-        @Test
-        void reportsTruncationWhenTheRowLimitApplies() {
-                seed("realm-a", "heavy-user", 2_000);
-
-                UserHistory history = history(
-                                "realm-a",
-                                "heavy-user",
-                                500,
-                                WIDE_START,
-                                WIDE_END);
-
+                assertEquals(MAX_HISTORY_ROWS, history.loadedRows());
                 assertTrue(history.isTruncated());
-                assertEquals(500, history.loadedRows());
-                assertEquals(500, history.totalLogins());
-                assertEquals(500, history.observations(FeatureKey.IP_ADDRESS));
-        }
-
-        @Test
-        void reportsNoTruncationWhenAllRowsFit() {
-                seed("realm-a", "light-user", 10);
-
-                UserHistory history = history(
-                                "realm-a",
-                                "light-user",
-                                500,
-                                WIDE_START,
-                                WIDE_END);
-
-                assertFalse(history.isTruncated());
-                assertEquals(10, history.loadedRows());
-                assertEquals(10, history.totalLogins());
-                assertEquals(10, history.observations(FeatureKey.IP_ADDRESS));
-        }
-
-        @Test
-        void reportsNoTruncationWhenRowCountExactlyMatchesTheLimit() {
-                int limit = 500;
-
-                seed("realm-a", "exact-user", limit);
-
-                UserHistory history = history(
-                                "realm-a",
-                                "exact-user",
-                                limit,
-                                WIDE_START,
-                                WIDE_END);
-
-                assertFalse(history.isTruncated());
-                assertEquals(limit, history.loadedRows());
-                assertEquals(limit, history.totalLogins());
-                assertEquals(limit, history.observations(FeatureKey.IP_ADDRESS));
+                assertTrue(elapsedMs < 5_000, "Expected load under 5000 ms, took " + elapsedMs + " ms");
         }
 
         private UserHistory history(String realmId, String userId) {

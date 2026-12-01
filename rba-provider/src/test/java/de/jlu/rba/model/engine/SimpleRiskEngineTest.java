@@ -266,7 +266,7 @@ class SimpleRiskEngineTest {
 
                 assertScore(
                                 0.5,
-                                score(engine, context(baseline()), builder.build(1)));
+                                score(engine, context(baseline()), builder.build()));
         }
 
         @Test
@@ -374,7 +374,7 @@ class SimpleRiskEngineTest {
                                 score(
                                                 engine,
                                                 context(baseline()),
-                                                new UserHistory.Builder().build(50)));
+                                                new UserHistory.Builder().build()));
         }
 
         @Test
@@ -383,11 +383,11 @@ class SimpleRiskEngineTest {
 
                 UserHistory.Builder truncatedBuilder = new UserHistory.Builder().setTruncated(true);
                 truncatedBuilder.addRow(aggregate(baseline()));
-                UserHistory truncated = truncatedBuilder.build(10_000);
+                UserHistory truncated = truncatedBuilder.build();
 
                 UserHistory.Builder completeBuilder = new UserHistory.Builder().setTruncated(false);
                 completeBuilder.addRow(aggregate(baseline()));
-                UserHistory complete = completeBuilder.build(10_000);
+                UserHistory complete = completeBuilder.build();
 
                 assertTrue(truncated.isTruncated());
                 assertFalse(complete.isTruncated());
@@ -706,7 +706,7 @@ class SimpleRiskEngineTest {
                         builder.addRow(aggregate(row));
                 }
 
-                return builder.build(rows.size());
+                return builder.build();
         }
 
         private static LoginContext context(

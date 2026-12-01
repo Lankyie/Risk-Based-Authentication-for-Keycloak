@@ -305,7 +305,7 @@ class ExtendRiskEngineCharacterizationTest {
                         builder.addRow(aggregate(row));
                 }
 
-                return builder.build(rows.size());
+                return builder.build();
         }
 
         private static Map<FeatureKey, String> aggregate(
@@ -387,7 +387,7 @@ class ExtendRiskEngineCharacterizationTest {
                                 builder.addRow(aggregatedRow);
                         }
 
-                        this.aggregate = builder.build(this.rows.size());
+                        this.aggregate = builder.build();
                 }
 
                 @Override

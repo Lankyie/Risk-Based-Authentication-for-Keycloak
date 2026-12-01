@@ -1,6 +1,7 @@
 package de.jlu.rba.model.stats;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.EnumMap;
@@ -30,9 +31,7 @@ class UserHistoryTest {
                                 "browser-2", "os-2", "mobile",
                                 FeatureValues.UNRESOLVED));
 
-                UserHistory history = builder.build(3);
-
-                assertEquals(3, history.totalLogins());
+                UserHistory history = builder.build();
 
                 assertEquals(3, history.observations(FeatureKey.IP_ADDRESS));
                 assertEquals(2, history.observations(FeatureKey.IP_ASN));
@@ -45,21 +44,22 @@ class UserHistoryTest {
         }
 
         @Test
-        void fullyResolvedFeatureHasOneObservationPerLogin() {
+        void fullyResolvedFeatureHasOneObservationPerLoadedRow() {
                 UserHistory.Builder builder = new UserHistory.Builder();
 
                 builder.addRow(fullRow("ip-1"));
                 builder.addRow(fullRow("ip-2"));
                 builder.addRow(fullRow("ip-3"));
 
-                UserHistory history = builder.build(3);
+                UserHistory history = builder.build();
 
-                assertEquals(3, history.totalLogins());
+                assertEquals(3, history.loadedRows());
+                assertFalse(history.isTruncated());
                 assertEquals(3, history.observations(FeatureKey.IP_ADDRESS));
         }
 
         @Test
-        void unresolvedFeatureHasFewerObservationsThanTotalLogins() {
+        void unresolvedFeatureHasFewerObservationsThanLoadedRows() {
                 UserHistory.Builder builder = new UserHistory.Builder();
 
                 builder.addRow(fullRow("ip-1"));
@@ -67,9 +67,9 @@ class UserHistoryTest {
                 builder.addRow(fullRow("ip-2"));
                 builder.addRow(fullRow(FeatureValues.UNRESOLVED));
 
-                UserHistory history = builder.build(4);
+                UserHistory history = builder.build();
 
-                assertEquals(4, history.totalLogins());
+                assertEquals(4, history.loadedRows());
                 assertEquals(2, history.observations(FeatureKey.IP_ADDRESS));
                 assertEquals(4, history.observations(FeatureKey.UA_STRING));
         }
@@ -83,14 +83,14 @@ class UserHistoryTest {
                 builder.addRow(fullRow("ip-2"));
                 builder.addRow(fullRow(FeatureValues.UNRESOLVED));
 
-                UserHistory history = builder.build(4);
+                UserHistory history = builder.build();
 
                 long marginalSum = history.countValueFrequencyInUserHistory(
                                 FeatureKey.IP_ADDRESS, "ip-1")
                                 + history.countValueFrequencyInUserHistory(
                                                 FeatureKey.IP_ADDRESS, "ip-2");
 
-                assertEquals(4, history.totalLogins());
+                assertEquals(4, history.loadedRows());
                 assertEquals(3, history.observations(FeatureKey.IP_ADDRESS));
                 assertEquals(3, marginalSum);
                 assertEquals(history.observations(FeatureKey.IP_ADDRESS), marginalSum);
@@ -103,9 +103,9 @@ class UserHistoryTest {
                 builder.addRow(fullRow(FeatureValues.UNRESOLVED));
                 builder.addRow(fullRow(FeatureValues.UNRESOLVED));
 
-                UserHistory history = builder.build(2);
+                UserHistory history = builder.build();
 
-                assertEquals(2, history.totalLogins());
+                assertEquals(2, history.loadedRows());
                 assertEquals(0, history.observations(FeatureKey.IP_ADDRESS));
         }
 
@@ -113,6 +113,8 @@ class UserHistoryTest {
         void emptyHistoryHasZeroObservationsForEveryFeature() {
                 UserHistory history = UserHistory.empty();
 
+                assertEquals(0, history.loadedRows());
+                assertFalse(history.isTruncated());
                 for (FeatureKey key : FeatureKey.values()) {
                         assertEquals(0, history.observations(key));
                 }
@@ -132,7 +134,7 @@ class UserHistoryTest {
                                 "browser-2", "os-2", "mobile",
                                 FeatureValues.UNRESOLVED));
 
-                UserHistory history = builder.build(2);
+                UserHistory history = builder.build();
 
                 assertEquals(1, history.observations(FeatureKey.IP_ADDRESS));
                 assertEquals(2, history.observations(FeatureKey.IP_ASN));
@@ -150,12 +152,23 @@ class UserHistoryTest {
 
                 builder.addRow(fullRow("ip-1"));
 
-                UserHistory history = builder.build(1);
+                UserHistory history = builder.build();
 
                 builder.addRow(fullRow("ip-2"));
 
-                assertEquals(1, history.totalLogins());
+                assertEquals(1, history.loadedRows());
                 assertEquals(1, history.observations(FeatureKey.IP_ADDRESS));
+        }
+
+        @Test
+        void truncatedFlagIsPreservedOnHistory() {
+                UserHistory.Builder builder = new UserHistory.Builder().setTruncated(true);
+                builder.addRow(fullRow("ip-1"));
+
+                UserHistory history = builder.build();
+
+                assertEquals(1, history.loadedRows());
+                assertTrue(history.isTruncated());
         }
 
         @Test
@@ -165,7 +178,7 @@ class UserHistoryTest {
                 builder.addRow(row("ip-2", "asn-2", "DE", "ua-1", "browser-1", "os-1", "desktop", "25"));
                 builder.addRow(row("ip-3", "asn-1", "DE", "ua-1", "browser-1", "os-1", "desktop", "25"));
                 builder.addRow(row("ip-4", "asn-3", "AT", "ua-1", "browser-1", "os-1", "desktop", "25"));
-                UserHistory history = builder.build(4);
+                UserHistory history = builder.build();
 
                 assertEquals(3, history.conditionalUnseen(FeatureKey.IP_COUNTRY, "DE"));
                 assertEquals(2, history.conditionalUnseen(FeatureKey.IP_COUNTRY, "AT"));
@@ -177,7 +190,7 @@ class UserHistoryTest {
                 UserHistory.Builder builder = new UserHistory.Builder();
                 builder.addRow(row("ip-1", "asn-1", "DE", "ua-1", "browser-1", "os-1", "desktop", "25"));
                 builder.addRow(row("ip-2", "asn-1", "AT", "ua-2", "browser-1", "os-2", "mobile", "25"));
-                UserHistory history = builder.build(2);
+                UserHistory history = builder.build();
 
                 assertEquals(1, history.conditionalUnseen(FeatureKey.IP_ASN, "asn-1"));
                 assertEquals(1, history.conditionalUnseen(FeatureKey.UA_BROWSER, "browser-1"));
@@ -190,7 +203,7 @@ class UserHistoryTest {
                 builder.addRow(row("ip-1", "asn-1", "DE", "ua-2", "browser-2", "os-1", "desktop", "25"));
                 builder.addRow(row("ip-1", "asn-1", "DE", "ua-3", "browser-1", "os-1", "desktop", "25"));
                 builder.addRow(row("ip-1", "asn-1", "DE", "ua-4", "browser-3", "os-2", "mobile", "25"));
-                UserHistory history = builder.build(4);
+                UserHistory history = builder.build();
 
                 assertEquals(3, history.conditionalUnseen(FeatureKey.UA_OS, "os-1"));
                 assertEquals(2, history.conditionalUnseen(FeatureKey.UA_OS, "os-2"));
@@ -203,7 +216,7 @@ class UserHistoryTest {
                 builder.addRow(row("ip-1", "asn-1", "DE", "ua-2", "browser-2", "os-1", "desktop", "25"));
                 builder.addRow(row("ip-1", "asn-1", "DE", "ua-3", "browser-1", "os-2", "desktop", "25"));
                 builder.addRow(row("ip-1", "asn-1", "DE", "ua-4", "browser-3", "os-3", "mobile", "25"));
-                UserHistory history = builder.build(4);
+                UserHistory history = builder.build();
 
                 assertEquals(5, history.conditionalUnseen(FeatureKey.UA_DEVICE_TYPE, "desktop"));
                 assertEquals(3, history.conditionalUnseen(FeatureKey.UA_DEVICE_TYPE, "mobile"));
@@ -214,7 +227,7 @@ class UserHistoryTest {
                 UserHistory.Builder builder = new UserHistory.Builder();
                 builder.addRow(row("ip-1", "asn-1", "DE", "ua-1", "browser-1", "os-1", "desktop", "25"));
                 builder.addRow(row("ip-1", "asn-2", "AT", "ua-1", "browser-2", "os-2", "mobile", "25"));
-                UserHistory history = builder.build(2);
+                UserHistory history = builder.build();
 
                 assertEquals(5, history.conditionalUnseen(FeatureKey.IP_ADDRESS, "ip-1"));
                 assertEquals(7, history.conditionalUnseen(FeatureKey.UA_STRING, "ua-1"));
@@ -226,7 +239,7 @@ class UserHistoryTest {
                 builder.addRow(row("ip-1", "asn-1", "DE", "ua-1", "browser-1", "os-1", "desktop", "25"));
                 builder.addRow(row("ip-2", "asn-1", "DE", "ua-1", "browser-1", "os-1", "desktop", "25"));
                 builder.addRow(row("ip-3", "asn-2", "DE", "ua-1", "browser-2", "os-1", "desktop", "25"));
-                UserHistory history = builder.build(3);
+                UserHistory history = builder.build();
 
                 assertEquals(2, history.countEdgeCountPerParentValue(StatEdge.ASN_GIVEN_COUNTRY, "DE", "asn-1"));
                 assertEquals(1, history.countEdgeCountPerParentValue(StatEdge.ASN_GIVEN_COUNTRY, "DE", "asn-2"));
@@ -242,7 +255,7 @@ class UserHistoryTest {
                 builder.addRow(row("ip-1", FeatureValues.UNRESOLVED, "DE", "ua-1", "browser-1", "os-1", "desktop",
                                 "25"));
                 builder.addRow(row("ip-2", "asn-1", "DE", "ua-1", "browser-1", "os-1", "desktop", "25"));
-                UserHistory history = builder.build(2);
+                UserHistory history = builder.build();
 
                 assertEquals(2, history.conditionalUnseen(FeatureKey.IP_COUNTRY, "DE"));
                 assertEquals(0, history.countEdgeCountPerParentValue(StatEdge.ASN_GIVEN_COUNTRY, "DE",
@@ -254,7 +267,7 @@ class UserHistoryTest {
                 UserHistory.Builder builder = new UserHistory.Builder();
                 builder.addRow(row("ip-1", "asn-1", FeatureValues.UNRESOLVED, "ua-1", "browser-1",
                                 FeatureValues.UNRESOLVED, "desktop", "25"));
-                UserHistory history = builder.build(1);
+                UserHistory history = builder.build();
 
                 assertEquals(0, history.distinctChildrenPerParentValue(StatEdge.ASN_GIVEN_COUNTRY,
                                 FeatureValues.UNRESOLVED));
@@ -274,7 +287,7 @@ class UserHistoryTest {
                 for (String[] v : values) {
                         builder.addRow(row(v[0], v[1], v[2], "ua-1", "browser-1", "os-1", "desktop", "25"));
                 }
-                UserHistory history = builder.build(values.length);
+                UserHistory history = builder.build();
 
                 for (String ip : new String[] { "ip-1", "ip-2", "ip-3" }) {
                         for (String asn : new String[] { "asn-1", "asn-2" }) {
@@ -297,7 +310,7 @@ class UserHistoryTest {
                 builder.addRow(fullRow(FeatureValues.UNRESOLVED));
                 builder.addRow(fullRow(FeatureValues.UNRESOLVED));
 
-                UserHistory history = builder.build(2);
+                UserHistory history = builder.build();
 
                 assertEquals(0L, history.distinct(FeatureKey.IP_ADDRESS));
         }
@@ -310,7 +323,7 @@ class UserHistoryTest {
                 builder.addRow(fullRow("ip-2"));
                 builder.addRow(fullRow("ip-3"));
 
-                UserHistory history = builder.build(3);
+                UserHistory history = builder.build();
 
                 assertEquals(3L, history.distinct(FeatureKey.IP_ADDRESS));
         }
@@ -324,7 +337,7 @@ class UserHistoryTest {
                 builder.addRow(fullRow("ip-1"));
                 builder.addRow(fullRow("ip-2"));
 
-                UserHistory history = builder.build(4);
+                UserHistory history = builder.build();
 
                 assertEquals(2L, history.distinct(FeatureKey.IP_ADDRESS));
         }
@@ -338,7 +351,7 @@ class UserHistoryTest {
                 builder.addRow(fullRow("ip-2"));
                 builder.addRow(fullRow(FeatureValues.UNRESOLVED));
 
-                UserHistory history = builder.build(4);
+                UserHistory history = builder.build();
 
                 assertEquals(2L, history.distinct(FeatureKey.IP_ADDRESS));
         }
@@ -359,7 +372,7 @@ class UserHistoryTest {
                                 "ip-3", "asn-2", "AT", "ua-2",
                                 "browser-2", "os-2", "mobile", "50"));
 
-                UserHistory history = builder.build(3);
+                UserHistory history = builder.build();
 
                 assertEquals(3L, history.distinct(FeatureKey.IP_ADDRESS));
                 assertEquals(2L, history.distinct(FeatureKey.IP_ASN));
