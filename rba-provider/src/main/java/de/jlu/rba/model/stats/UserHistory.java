@@ -56,14 +56,6 @@ public final class UserHistory {
         return conditional.getOrDefault(edge, Map.of()).getOrDefault(parentAggregateValue, Map.of()).size();
     }
 
-    public long countEdgeTotalPerParentValue(StatEdge edge, String parentAggregateValue) {
-        if (edge.isMarginal()) {
-            return observations(edge.child());
-        }
-        return conditional.getOrDefault(edge, Map.of()).getOrDefault(parentAggregateValue, Map.of()).values().stream()
-                .mapToLong(Long::longValue).sum();
-    }
-
     public long conditionalUnseen(FeatureKey parent, String parentAggregateValue) {
         long sum = 0;
         for (StatEdge edge : StatEdge.values()) {

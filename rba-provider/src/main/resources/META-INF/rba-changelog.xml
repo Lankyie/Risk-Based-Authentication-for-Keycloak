@@ -230,4 +230,8 @@
         </addPrimaryKey>
     </changeSet>
 
+    <changeSet id="rba-11-drop-parent-total-cnt" author="jlu">
+        <dropColumn tableName="RBA_STAT_PARENT" columnName="TOTAL_CNT"></dropColumn>
+    </changeSet>
+
 </databaseChangeLog>

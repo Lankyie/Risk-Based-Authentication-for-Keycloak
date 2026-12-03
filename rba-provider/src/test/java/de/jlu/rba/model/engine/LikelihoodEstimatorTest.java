@@ -378,11 +378,6 @@ class LikelihoodEstimatorTest {
             }
 
             @Override
-            public long parentTotal(StatEdge edge, String parentAggregateValue) {
-                return 1;
-            }
-
-            @Override
             public long nodeCount(
                     StatEdge edge,
                     String parentAggregateValue,
@@ -743,11 +738,6 @@ class LikelihoodEstimatorTest {
 
             @Override
             public long count(FeatureKey key, String aggregateValue) {
-                return 1L;
-            }
-
-            @Override
-            public long parentTotal(StatEdge edge, String parentAggregateValue) {
                 return 1L;
             }
 

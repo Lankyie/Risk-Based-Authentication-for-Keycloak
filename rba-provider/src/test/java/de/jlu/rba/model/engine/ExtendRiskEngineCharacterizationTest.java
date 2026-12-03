@@ -416,16 +416,6 @@ class ExtendRiskEngineCharacterizationTest {
                 }
 
                 @Override
-                public long parentTotal(
-                                StatEdge edge,
-                                String parentAggregateValue) {
-
-                        return aggregate.countEdgeTotalPerParentValue(
-                                        edge,
-                                        parentAggregateValue);
-                }
-
-                @Override
                 public long nodeCount(
                                 StatEdge edge,
                                 String parentAggregateValue,

@@ -37,11 +37,6 @@ public final class RepositoryGlobalStats implements GlobalStats {
     }
 
     @Override
-    public long parentTotal(StatEdge edge, String parentAggregateValue) {
-        return repository.parentTotal(realmId, edge, parentAggregateValue);
-    }
-
-    @Override
     public long nodeCount(StatEdge edge, String parentAggregateValue, String childAggregateValue) {
         return repository.nodeCount(realmId, edge, parentAggregateValue, childAggregateValue);
     }

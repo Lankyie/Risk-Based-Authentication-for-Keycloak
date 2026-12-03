@@ -64,21 +64,6 @@ public class StatRepository {
                 return toLong(result);
         }
 
-        public long parentTotal(String realmId, StatEdge edge, String parentAggregateValue) {
-                String parentValue = edge.isMarginal() ? StatEdge.ROOT : parentAggregateValue;
-
-                Object result = em.createNativeQuery(
-                                "SELECT COALESCE(MAX(TOTAL_CNT), 0) FROM RBA_STAT_PARENT"
-                                                + " WHERE REALM_ID = :realmId AND PARENT_FEATURE = :parentFeature"
-                                                + " AND PARENT_VALUE = :parentValue AND CHILD_FEATURE = :childFeature ")
-                                .setParameter("realmId", realmId)
-                                .setParameter("parentFeature", edge.parentDiscriminator())
-                                .setParameter("parentValue", parentValue)
-                                .setParameter("childFeature", edge.child().getKey())
-                                .getSingleResult();
-                return toLong(result);
-        }
-
         public long numGlobal(String realmId) {
                 return globalValue(realmId, "NUM_GLOBAL");
         }

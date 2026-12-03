@@ -85,9 +85,8 @@ public class StatRebuilder {
     private int rebuildParents(String realmId) {
         String sql = "INSERT INTO RBA_STAT_PARENT"
                 + " (REALM_ID, PARENT_FEATURE, PARENT_VALUE, CHILD_FEATURE,"
-                + "  TOTAL_CNT, DISTINCT_CHILD_CNT)"
-                + " SELECT n.REALM_ID, n.PARENT_FEATURE, n.PARENT_VALUE, n.CHILD_FEATURE,"
-                + "     SUM(n.CNT), COUNT(*)"
+                + " DISTINCT_CHILD_CNT)"
+                + " SELECT n.REALM_ID, n.PARENT_FEATURE, n.PARENT_VALUE, n.CHILD_FEATURE, COUNT(*)"
                 + " FROM RBA_STAT_NODE n"
                 + " WHERE n.REALM_ID = :realmId"
                 + " GROUP BY n.REALM_ID, n.PARENT_FEATURE, n.PARENT_VALUE, n.CHILD_FEATURE";

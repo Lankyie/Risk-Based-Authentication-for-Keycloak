@@ -265,17 +265,6 @@ class ExtendRiskEngineTest {
     }
 
     @Test
-    void engineNeverQueriesParentTotal() {
-        FakeGlobalStats guarded = new FakeGlobalStats(2, concat(userRows(), otherRows())) {
-            @Override
-            public long parentTotal(StatEdge edge, String parentAggregateValue) {
-                throw new AssertionError("parentTotal queried for " + edge);
-            }
-        };
-        assertFreeman(KNOWN_IP_RATIO, score(ipOnly, knownAttempt(), userRows(), guarded));
-    }
-
-    @Test
     void defaultWeightingsKnownContextMatchesHandCalculation() {
         ExtendRiskEngine engine = new ExtendRiskEngine(FeatureWeightingsFactory.defaultWeightings(false));
         assertFreeman(KNOWN_IP_RATIO * knownGlobalUa() / knownLocalUa(),
@@ -550,11 +539,6 @@ class ExtendRiskEngineTest {
         @Override
         public long count(FeatureKey key, String aggregateValue) {
             return aggregate.countValueFrequencyInUserHistory(key, aggregateValue);
-        }
-
-        @Override
-        public long parentTotal(StatEdge edge, String parentAggregateValue) {
-            return aggregate.countEdgeTotalPerParentValue(edge, parentAggregateValue);
         }
 
         @Override

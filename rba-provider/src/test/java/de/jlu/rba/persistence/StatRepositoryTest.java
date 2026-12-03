@@ -91,13 +91,6 @@ class StatRepositoryTest extends PersistenceTestBase {
     }
 
     @Test
-    void shouldReadParentTotals() {
-        assertEquals(3, repository.parentTotal("realm-a", StatEdge.COUNTRY_GIVEN_IP, "ip-1"));
-        assertEquals(3, repository.parentTotal("realm-a", StatEdge.ASN_GIVEN_IP, "ip-1"));
-        assertEquals(0, repository.parentTotal("realm-a", StatEdge.COUNTRY_GIVEN_IP, "ip-3"));
-    }
-
-    @Test
     void shouldKeepRealmsSeparateOnRead() {
         assertEquals(3, repository.nodeCount("realm-a", StatEdge.IP_ADDRESS_MARGINAL,
                 StatEdge.ROOT, "ip-1"));
