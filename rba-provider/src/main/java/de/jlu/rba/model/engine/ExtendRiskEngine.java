@@ -62,6 +62,7 @@ public final class ExtendRiskEngine implements RiskEngine {
                     : Math.log(globalLikelihood) - Math.log(localLikelihood);
         }
 
+        raw += -Math.log(globalStats.numUsers()) - (Math.log(userRows) - Math.log(globalStats.numGlobal()));
 
         return new RiskScore(normalize(raw));
     }
