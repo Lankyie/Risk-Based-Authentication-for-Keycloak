@@ -35,87 +35,93 @@ public class StatRepository {
         }
 
         public long conditionalUnseen(String realmId, FeatureKey parent, String parentAggregateValue) {
-                Object result = em.createNativeQuery(
-                                "SELECT COALESCE(SUM(DISTINCT_CHILD_CNT), 0) + 1"
-                                                + " FROM RBA_STAT_PARENT"
-                                                + " WHERE REALM_ID = :realmId AND PARENT_FEATURE = :parentFeature"
-                                                + " AND PARENT_VALUE = :parentValue")
+                return em.createQuery(
+                                "SELECT COALESCE(SUM(p.distinctChildCnt), 0L)"
+                                                + " FROM RbaStatParentEntity p"
+                                                + " WHERE p.id.realmId = :realmId"
+                                                + " AND p.id.parentFeature = :parentFeature"
+                                                + " AND p.id.parentValue = :parentValue",
+                                Long.class)
                                 .setParameter("realmId", realmId)
                                 .setParameter("parentFeature", parent.getKey())
                                 .setParameter("parentValue", parentAggregateValue)
                                 .getSingleResult();
-                return toLong(result);
         }
 
         public long nodeCount(String realmId, StatEdge edge, String parentAggregateValue, String childAggregateValue) {
                 String parentValue = edge.isMarginal() ? StatEdge.ROOT : parentAggregateValue;
 
-                Object result = em.createNativeQuery(
-                                "SELECT COALESCE(MAX(CNT), 0) FROM RBA_STAT_NODE"
-                                                + " WHERE REALM_ID = :realmId AND PARENT_FEATURE = :parentFeature"
-                                                + " AND PARENT_VALUE = :parentValue AND CHILD_FEATURE = :childFeature"
-                                                + " AND CHILD_VALUE = :childValue")
+                return em.createQuery(
+                                "SELECT COALESCE(MAX(n.cnt), 0L)"
+                                                + " FROM RbaStatNodeEntity n"
+                                                + " WHERE n.id.realmId = :realmId"
+                                                + " AND n.id.parentFeature = :parentFeature"
+                                                + " AND n.id.parentValue = :parentValue"
+                                                + " AND n.id.childFeature = :childFeature"
+                                                + " AND n.id.childValue = :childValue",
+                                Long.class)
                                 .setParameter("realmId", realmId)
                                 .setParameter("parentFeature", edge.parentDiscriminator())
                                 .setParameter("parentValue", parentValue)
                                 .setParameter("childFeature", edge.child().getKey())
                                 .setParameter("childValue", childAggregateValue)
                                 .getSingleResult();
-                return toLong(result);
         }
 
         public long numGlobal(String realmId) {
-                return globalValue(realmId, "NUM_GLOBAL");
+                RbaStatGlobalEntity row = findGlobal(realmId);
+                return row == null ? 0L : row.getNumGlobal();
         }
 
         public long globalObservations(String realmId, FeatureKey feature) {
-                return globalValue(realmId, feature.getGlobalObservationCountColumn());
+                RbaStatGlobalEntity row = findGlobal(realmId);
+                if (row == null) {
+                        return 0L;
+                }
+                return switch (feature) {
+                        case IP_ADDRESS -> row.getNumGlobalIpAddress();
+                        case IP_ASN -> row.getNumGlobalIpAsn();
+                        case IP_COUNTRY -> row.getNumGlobalIpCountry();
+                        case UA_STRING -> row.getNumGlobalUaString();
+                        case UA_BROWSER -> row.getNumGlobalUaBrowser();
+                        case UA_OS -> row.getNumGlobalUaOs();
+                        case UA_DEVICE_TYPE -> row.getNumGlobalUaDeviceType();
+                        case RTT_BUCKET -> row.getNumGlobalRttBucket();
+                };
         }
 
         public long count(String realmId, FeatureKey key, String aggregateValue) {
-                StatEdge edge = StatEdge.marginalEdge(key).orElseThrow(() -> new IllegalArgumentException("No marginal StatEdge for feature " + key));
+                StatEdge edge = StatEdge.marginalEdge(key).orElseThrow(
+                                () -> new IllegalArgumentException("No marginal StatEdge for feature " + key));
                 return nodeCount(realmId, edge, StatEdge.ROOT, aggregateValue);
         }
 
         public long numUsers(String realmId) {
-                return globalValue(realmId, "NUM_USERS");
-        }
-
-        private long globalValue(String realmId, String column) {
-                Object result = em.createNativeQuery(
-                                "SELECT COALESCE(MAX(" + column + "), 0) FROM RBA_STAT_GLOBAL"
-                                                + " WHERE REALM_ID = :realmId")
-                                .setParameter("realmId", realmId)
-                                .getSingleResult();
-
-                return toLong(result);
+                RbaStatGlobalEntity row = findGlobal(realmId);
+                return row == null ? 0L : row.getNumUsers();
         }
 
         public long distinct(String realmId, FeatureKey feature) {
-                Object result = em.createNativeQuery("SELECT COALESCE(MAX(DISTINCT_CHILD_CNT), 0)"
-                                + " FROM RBA_STAT_PARENT WHERE REALM_ID = :realmId AND PARENT_FEATURE = :root"
-                                + " AND PARENT_VALUE = :rootValue AND CHILD_FEATURE = :childFeature")
+                return em.createQuery("SELECT COALESCE(MAX(p.distinctChildCnt), 0L)"
+                                + " FROM RbaStatParentEntity p"
+                                + " WHERE p.id.realmId = :realmId"
+                                + " AND p.id.parentFeature = :root"
+                                + " AND p.id.parentValue = :rootValue"
+                                + " AND p.id.childFeature = :childFeature",
+                                Long.class)
                                 .setParameter("realmId", realmId)
                                 .setParameter("root", StatEdge.ROOT)
                                 .setParameter("rootValue", StatEdge.ROOT)
                                 .setParameter("childFeature", feature.getKey())
                                 .getSingleResult();
-
-                return toLong(result);
         }
 
         public Optional<StatWindow> window(String realmId) {
                 if (window == null) {
-                        @SuppressWarnings("unchecked")
-                        List<Object[]> rows = em.createNativeQuery(
-                                        "SELECT WINDOW_START, WINDOW_END FROM RBA_STAT_GLOBAL"
-                                                        + " WHERE REALM_ID = :realmId")
-                                        .setParameter("realmId", realmId)
-                                        .getResultList();
-
-                        window = rows.isEmpty() ? Optional.empty()
-                                        : Optional.of(new StatWindow(Instant.ofEpochMilli(toLong(rows.get(0)[0])),
-                                                        Instant.ofEpochMilli(toLong(rows.get(0)[1]))));
+                        RbaStatGlobalEntity row = findGlobal(realmId);
+                        window = row == null ? Optional.empty()
+                                        : Optional.of(new StatWindow(Instant.ofEpochMilli(row.getWindowStart()),
+                                                        Instant.ofEpochMilli(row.getWindowEnd())));
                 }
                 return window;
         }
@@ -171,7 +177,7 @@ public class StatRepository {
                 return builder.build();
         }
 
-        private static long toLong(Object value) {
-                return value == null ? 0L : ((Number) value).longValue();
+        private RbaStatGlobalEntity findGlobal(String realmId) {
+                return em.find(RbaStatGlobalEntity.class, realmId);
         }
 }

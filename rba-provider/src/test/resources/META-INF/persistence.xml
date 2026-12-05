@@ -7,6 +7,9 @@
    <persistence-unit name="rba-test" transaction-type="RESOURCE_LOCAL">
       <class>de.jlu.rba.persistence.RbaLoginHistoryEntity</class>
       <class>de.jlu.rba.persistence.RbaLoginFailureEntity</class>
+      <class>de.jlu.rba.persistence.RbaStatParentEntity</class>
+      <class>de.jlu.rba.persistence.RbaStatNodeEntity</class>
+      <class>de.jlu.rba.persistence.RbaStatGlobalEntity</class>
       <exclude-unlisted-classes>true</exclude-unlisted-classes>
 
       <properties>
