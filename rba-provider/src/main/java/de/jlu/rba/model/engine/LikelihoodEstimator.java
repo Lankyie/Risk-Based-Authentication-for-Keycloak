@@ -1,8 +1,5 @@
 package de.jlu.rba.model.engine;
 
-import java.util.Collections;
-import java.util.EnumMap;
-import java.util.Map;
 import java.util.Objects;
 
 import de.jlu.rba.model.engine.FeatureWeightings.WeightedSubfeature;
@@ -17,8 +14,6 @@ final class LikelihoodEstimator {
     private final Side local;
     private final Side global;
     private final LikelihoodConfiguration configuration;
-
-    private static final Map<FeatureKey, Map<FeatureKey, StatEdge>> CHILD_EDGES = childEdges();
 
     LikelihoodEstimator(UserHistory userHistory, GlobalStats globalStats, LikelihoodConfiguration configuration) {
         this.local = new LocalSide(Objects.requireNonNull(userHistory, "User history must not be null."));
@@ -55,11 +50,8 @@ final class LikelihoodEstimator {
             return marginal;
         }
 
-        StatEdge edge = CHILD_EDGES.getOrDefault(feature, Map.of()).get(subFeature);
-
-        if (edge == null) {
-            throw new IllegalArgumentException("No StatEdge found for " + feature + " -> " + subFeature);
-        }
+        StatEdge edge = StatEdge.conditionalEdge(feature, subFeature).orElseThrow(
+                () -> new IllegalArgumentException("No StatEdge found for " + feature + " -> " + subFeature));
 
         return conditionalLikelihood(statistics, edge, values) * marginal;
     }
@@ -150,33 +142,6 @@ final class LikelihoodEstimator {
 
     private static boolean isUnresolved(String value) {
         return FeatureValues.UNRESOLVED.equals(value);
-    }
-
-    private static Map<FeatureKey, Map<FeatureKey, StatEdge>> childEdges() {
-        Map<FeatureKey, Map<FeatureKey, StatEdge>> edges = new EnumMap<>(FeatureKey.class);
-
-        for (StatEdge edge : StatEdge.values()) {
-            if (edge.isMarginal()) {
-                continue;
-            }
-
-            Map<FeatureKey, StatEdge> children = edges.computeIfAbsent(edge.parent(),
-                    key -> new EnumMap<>(FeatureKey.class));
-
-            StatEdge previous = children.put(edge.child(), edge);
-            if (previous != null) {
-                throw new IllegalStateException("Duplicate StatEdge for " + edge.parent() + " -> " + edge.child() + ": "
-                        + previous + ", " + edge);
-            }
-        }
-
-        Map<FeatureKey, Map<FeatureKey, StatEdge>> immutable = new EnumMap<>(FeatureKey.class);
-
-        for (Map.Entry<FeatureKey, Map<FeatureKey, StatEdge>> entry : edges.entrySet()) {
-            immutable.put(entry.getKey(), Collections.unmodifiableMap(entry.getValue()));
-        }
-
-        return Collections.unmodifiableMap(immutable);
     }
 
     private static FeatureKey coarserFeature(FeatureKey feature) {

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.EnumMap;
@@ -286,6 +287,30 @@ class StatEdgeTest {
         for (FeatureKey start : FeatureKey.values()) {
             assertFalse(reaches(start, start, EnumSet.noneOf(FeatureKey.class)), "cycle through " + start);
         }
+    }
+
+    @Test
+    void everyConditionalEdgeIsReachableViaIndex() {
+        for (StatEdge edge : StatEdge.values()) {
+            if (edge.isMarginal()) {
+                assertEquals(edge, StatEdge.marginalEdge(edge.child()).orElseThrow());
+            } else {
+                assertEquals(edge, StatEdge.childrenOf(edge.parent()).get(edge.child()));
+                assertEquals(edge, StatEdge.conditionalEdge(edge.parent(), edge.child()).orElseThrow());
+            }
+        }
+    }
+
+    @Test
+    void duplicateConditionalEdgeThrowsIllegalStateException() {
+        List<StatEdge> withDuplicate = List.of(StatEdge.COUNTRY_GIVEN_IP, StatEdge.COUNTRY_GIVEN_IP);
+        assertThrows(IllegalStateException.class, () -> StatEdge.buildConditionalEdges(withDuplicate));
+    }
+
+    @Test
+    void duplicateMarginalEdgeThrowsIllegalStateException() {
+        List<StatEdge> withDuplicate = List.of(StatEdge.IP_COUNTRY_MARGINAL, StatEdge.IP_COUNTRY_MARGINAL);
+        assertThrows(IllegalStateException.class, () -> StatEdge.buildMarginalEdges(withDuplicate));
     }
 
     private static boolean reaches(FeatureKey from, FeatureKey target, Set<FeatureKey> visited) {

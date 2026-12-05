@@ -25,25 +25,7 @@ public final class FnnRiskEngine implements RiskEngine {
         long numGlobal = globalStats.numGlobal();
         long numUsers = globalStats.numUsers();
 
-        if (numGlobal < 0 || numUsers < 0) {
-            throw new IllegalStateException(
-                    "Global stats must not be negative: numGlobal=" + numGlobal + ", numUsers=" + numUsers);
-        }
-
-        if (numGlobal == 0 || numUsers == 0) {
-            throw new IllegalStateException(
-                    "Global stats must not be empty, scoring with FnnRiskEngine not possible: numGlobal=" + numGlobal
-                            + ", numUsers=" + numUsers);
-        }
-
-        if (userRows < 0) {
-            throw new IllegalStateException("User history must not be negative.");
-        }
-
-        if (userRows > numGlobal) {
-            throw new IllegalStateException("User history (" + userRows + ") exceeds global history (" + numGlobal
-                    + "): statistics window is inconsistent.");
-        }
+        RiskEngineStatisticsValidator.validate(userHistory, globalStats, "FnnRiskEngine");
 
         if (userRows == 0) {
             throw new IllegalStateException("User history must contain at least one row.");

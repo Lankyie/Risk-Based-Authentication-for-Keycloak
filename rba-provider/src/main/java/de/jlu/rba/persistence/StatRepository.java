@@ -73,7 +73,8 @@ public class StatRepository {
         }
 
         public long count(String realmId, FeatureKey key, String aggregateValue) {
-                return nodeCount(realmId, marginalEdge(key), StatEdge.ROOT, aggregateValue);
+                StatEdge edge = StatEdge.marginalEdge(key).orElseThrow(() -> new IllegalArgumentException("No marginal StatEdge for feature " + key));
+                return nodeCount(realmId, edge, StatEdge.ROOT, aggregateValue);
         }
 
         public long numUsers(String realmId) {
@@ -172,14 +173,5 @@ public class StatRepository {
 
         private static long toLong(Object value) {
                 return value == null ? 0L : ((Number) value).longValue();
-        }
-
-        private static StatEdge marginalEdge(FeatureKey key) {
-                for (StatEdge edge : StatEdge.values()) {
-                        if (edge.isMarginal() && edge.child() == key) {
-                                return edge;
-                        }
-                }
-                throw new IllegalArgumentException("No marginal StatEdge for feature " + key);
         }
 }

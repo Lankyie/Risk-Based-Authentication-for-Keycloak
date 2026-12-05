@@ -1,10 +1,7 @@
 package de.jlu.rba.model.engine;
 
-import java.util.Collections;
-import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -23,7 +20,6 @@ public final class ExtendRiskEngine implements RiskEngine {
     // dataset
     private static final double MIDPOINT = 0.0;
     private static final double SLOPE = 1.0;
-    private static final Map<FeatureKey, Map<FeatureKey, StatEdge>> CHILD_EDGES = childEdges();
 
     private final FeatureWeightings weightings;
 
@@ -46,28 +42,15 @@ public final class ExtendRiskEngine implements RiskEngine {
         Objects.requireNonNull(globalStats, "Global stats must not be null.");
 
         long userRows = userHistory.loadedRows();
-        long numGlobal = globalStats.numGlobal();
-        long numUsers = globalStats.numUsers();
 
-        if (numGlobal < 0 || numUsers < 0) {
-            throw new IllegalStateException(
-                    "Global stats must not be negative: numGlobal=" + numGlobal + ", numUsers=" + numUsers);
-        }
+        RiskEngineStatisticsValidator.validate(userHistory, globalStats, "ExtendRiskEngine");
 
-        if (numUsers == 0 || numGlobal == 0) {
-            throw new IllegalStateException(
-                    "Global stats must not be empty, scoring with ExtendRiskEngine not possible: numGlobal=" + numGlobal
-                            + ", numUsers=" + numUsers);
-        }
         if (userRows == 0) {
             return new RiskScore(normalize(Double.POSITIVE_INFINITY));
         }
-        if (userRows > numGlobal) {
-            throw new IllegalStateException("User history (" + userRows + ") exceeds global history (" + numGlobal
-                    + "): statistics window is inconsistent.");
-        }
 
-        LikelihoodEstimator estimator = new LikelihoodEstimator(userHistory, globalStats, LikelihoodConfiguration.extend());
+        LikelihoodEstimator estimator = new LikelihoodEstimator(userHistory, globalStats,
+                LikelihoodConfiguration.extend());
         FeatureValues values = loginContext.features();
         double raw = 0.0;
 
@@ -79,41 +62,17 @@ public final class ExtendRiskEngine implements RiskEngine {
                     : Math.log(globalLikelihood) - Math.log(localLikelihood);
         }
 
-        raw += -Math.log(numUsers) - (Math.log(userRows) - Math.log(numGlobal));
 
         return new RiskScore(normalize(raw));
     }
 
-    @Override 
+    @Override
     public String modelId() {
         return "EXTEND";
     }
 
     private static double normalize(double raw) {
         return 1.0 / (1.0 + Math.exp(-(raw - MIDPOINT) / SLOPE));
-    }
-
-    private static Map<FeatureKey, Map<FeatureKey, StatEdge>> childEdges() {
-        Map<FeatureKey, Map<FeatureKey, StatEdge>> edges = new EnumMap<>(FeatureKey.class);
-
-        for (StatEdge edge : StatEdge.values()) {
-            if (edge.isMarginal()) {
-                continue;
-            }
-            StatEdge previous = edges.computeIfAbsent(edge.parent(), key -> new EnumMap<>(FeatureKey.class))
-                    .put(edge.child(), edge);
-            if (previous != null) {
-                throw new IllegalStateException("Duplicate StatEdge for " + edge.parent() + " -> " + edge.child() + ": "
-                        + previous + ", " + edge);
-            }
-        }
-
-        Map<FeatureKey, Map<FeatureKey, StatEdge>> immutable = new EnumMap<>(FeatureKey.class);
-        for (Map.Entry<FeatureKey, Map<FeatureKey, StatEdge>> entry : edges.entrySet()) {
-            immutable.put(entry.getKey(), Collections.unmodifiableMap(entry.getValue()));
-        }
-
-        return Collections.unmodifiableMap(immutable);
     }
 
     // Deliberately overlaps FeatureWeightings.of: the canonical record constructor
@@ -137,7 +96,7 @@ public final class ExtendRiskEngine implements RiskEngine {
             }
         }
 
-        Set<FeatureKey> expected = CHILD_EDGES.getOrDefault(feature, Map.of()).keySet();
+        Set<FeatureKey> expected = StatEdge.childrenOf(feature).keySet();
 
         if (!configured.equals(expected)) {
             throw new IllegalArgumentException("Subfeatures of " + feature + " must match the StatEdge hierarchy "
