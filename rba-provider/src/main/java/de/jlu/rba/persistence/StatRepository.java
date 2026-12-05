@@ -45,7 +45,7 @@ public class StatRepository {
                                 .setParameter("realmId", realmId)
                                 .setParameter("parentFeature", parent.getKey())
                                 .setParameter("parentValue", parentAggregateValue)
-                                .getSingleResult();
+                                .getSingleResult() + 1;
         }
 
         public long nodeCount(String realmId, StatEdge edge, String parentAggregateValue, String childAggregateValue) {
