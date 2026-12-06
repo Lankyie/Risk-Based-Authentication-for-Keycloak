@@ -131,28 +131,6 @@ class GlobalStatsSnapshotTest {
         }
 
         @Test
-        void normalizesMarginalParentValueViaNodeKeyOfAndRejectsInconsistentRootKey() {
-                StatEdge marginalEdge = StatEdge.marginalEdge(FeatureKey.IP_COUNTRY).orElseThrow();
-                NodeKey fromMarginalEdge = NodeKey.of(marginalEdge, "ANY_PARENT", "DE");
-                NodeKey explicitRoot = new NodeKey(
-                                marginalEdge.parentDiscriminator(),
-                                StatEdge.ROOT,
-                                FeatureKey.IP_COUNTRY,
-                                "DE");
-
-                assertEquals(explicitRoot, fromMarginalEdge);
-                assertThrows(IllegalArgumentException.class,
-                                () -> new NodeKey(StatEdge.ROOT, "DE", FeatureKey.IP_COUNTRY, "DE"));
-
-                GlobalStatsSnapshot snapshot = GlobalStatsSnapshot.builder(
-                                new ReadSet(Set.of(explicitRoot), Set.of(), Set.of()))
-                                .putNodeCount(fromMarginalEdge, 42L)
-                                .build();
-
-                assertEquals(42L, snapshot.count(FeatureKey.IP_COUNTRY, "DE"));
-        }
-
-        @Test
         void rejectsMissingObservationInGlobalRow() {
                 Map<FeatureKey, Long> incomplete = allObservations(5L);
                 incomplete.remove(FeatureKey.values()[0]);
@@ -198,5 +176,35 @@ class GlobalStatsSnapshotTest {
                                 () -> new ReadSet(Set.of(), null, Set.of()));
                 assertThrows(NullPointerException.class,
                                 () -> new ReadSet(Set.of(), Set.of(), null));
+        }
+
+        @Test
+        void normalizesMarginalParentValueViaNodeKeyOfAndEnforcesRootDiscriminatorRule() {
+                StatEdge marginalEdge = StatEdge.marginalEdge(FeatureKey.IP_COUNTRY).orElseThrow();
+                NodeKey fromMarginalEdge = NodeKey.of(marginalEdge, "ANY_PARENT", "DE");
+                NodeKey explicitRoot = new NodeKey(
+                                marginalEdge.parentDiscriminator(),
+                                StatEdge.ROOT,
+                                FeatureKey.IP_COUNTRY,
+                                "DE");
+
+                assertEquals(explicitRoot, fromMarginalEdge);
+                assertThrows(IllegalArgumentException.class,
+                                () -> new NodeKey(StatEdge.ROOT, "DE", FeatureKey.IP_COUNTRY, "DE"));
+
+                NodeKey nonRootDiscriminatorWithRootValue = new NodeKey(
+                                "ua_os",
+                                StatEdge.ROOT,
+                                FeatureKey.UA_BROWSER,
+                                "Firefox");
+                assertEquals("ua_os", nonRootDiscriminatorWithRootValue.parentDiscriminator());
+                assertEquals(StatEdge.ROOT, nonRootDiscriminatorWithRootValue.parentValue());
+
+                GlobalStatsSnapshot snapshot = GlobalStatsSnapshot.builder(
+                                new ReadSet(Set.of(explicitRoot), Set.of(), Set.of()))
+                                .putNodeCount(fromMarginalEdge, 42L)
+                                .build();
+
+                assertEquals(42L, snapshot.count(FeatureKey.IP_COUNTRY, "DE"));
         }
 }

@@ -13,11 +13,8 @@ public record NodeKey(String parentDiscriminator, String parentValue, FeatureKey
         Objects.requireNonNull(childFeature, "Child feature must not be null.");
         Objects.requireNonNull(childAggregateValue, "Child aggregate value must not be null.");
 
-        boolean rootDiscriminator = StatEdge.ROOT.equals(parentDiscriminator);
-        boolean rootValue = StatEdge.ROOT.equals(parentValue);
-        if (rootDiscriminator != rootValue) {
-            throw new IllegalArgumentException("Inconsistent root discriminator and parent value: discriminator="
-                    + parentDiscriminator + " parentValue=" + parentValue);
+        if (StatEdge.ROOT.equals(parentDiscriminator) && !StatEdge.ROOT.equals(parentValue)) {
+            throw new IllegalArgumentException("Root discriminator requires root parentValue, got: " + parentValue);
         }
     }
 
