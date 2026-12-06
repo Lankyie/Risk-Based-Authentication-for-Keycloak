@@ -10,22 +10,16 @@ import java.util.stream.Stream;
 
 import de.jlu.rba.model.feature.FeatureKey;
 import de.jlu.rba.model.stats.StatEdge;
+import de.jlu.rba.model.stats.StatWindow;
 import de.jlu.rba.model.stats.UserHistory;
 import jakarta.persistence.EntityManager;
 
 public class StatRepository {
 
-        public record StatWindow(Instant start, Instant end) {
-        }
-
         private final EntityManager em;
 
         private static final List<FeatureKey> KEYS = List.of(FeatureKey.values());
         private final int maxHistoryRows;
-
-        // This instance saves the state for exactly one realm. Do not iterate over
-        // realms or separate in loops.
-        private Optional<StatWindow> window;
 
         private static final int FETCH_SIZE = 1_000;
 
@@ -117,13 +111,10 @@ public class StatRepository {
         }
 
         public Optional<StatWindow> window(String realmId) {
-                if (window == null) {
-                        RbaStatGlobalEntity row = findGlobal(realmId);
-                        window = row == null ? Optional.empty()
-                                        : Optional.of(new StatWindow(Instant.ofEpochMilli(row.getWindowStart()),
-                                                        Instant.ofEpochMilli(row.getWindowEnd())));
-                }
-                return window;
+                RbaStatGlobalEntity row = findGlobal(realmId);
+                return row == null ? Optional.empty()
+                                : Optional.of(new StatWindow(Instant.ofEpochMilli(row.getWindowStart()),
+                                                Instant.ofEpochMilli(row.getWindowEnd())));
         }
 
         public UserHistory loadUserHistory(String realmId, String userId) {

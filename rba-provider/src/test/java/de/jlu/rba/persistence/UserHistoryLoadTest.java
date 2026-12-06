@@ -14,6 +14,7 @@ import de.jlu.rba.model.feature.FeatureKey;
 import de.jlu.rba.model.feature.FeatureValues;
 import de.jlu.rba.model.feature.LoginContext;
 import de.jlu.rba.model.stats.StatEdge;
+import de.jlu.rba.model.stats.StatWindow;
 import de.jlu.rba.model.stats.UserHistory;
 
 class UserHistoryLoadTest extends PersistenceTestBase {
@@ -87,7 +88,7 @@ class UserHistoryLoadTest extends PersistenceTestBase {
                 persist(login("realm-a", "user-1"));
                 rebuild("realm-a", daysAgo(30), daysAgo(0));
 
-                StatRepository.StatWindow window = new StatRepository(em, MAX_HISTORY_ROWS)
+                StatWindow window = new StatRepository(em, MAX_HISTORY_ROWS)
                                 .window("realm-a")
                                 .orElseThrow();
 

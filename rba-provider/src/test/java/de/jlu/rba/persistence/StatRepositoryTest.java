@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import de.jlu.rba.model.feature.FeatureKey;
 import de.jlu.rba.model.feature.LoginContext;
 import de.jlu.rba.model.stats.StatEdge;
+import de.jlu.rba.model.stats.StatWindow;
 
 class StatRepositoryTest extends PersistenceTestBase {
 
@@ -64,7 +65,7 @@ class StatRepositoryTest extends PersistenceTestBase {
 
     @Test
     void shouldExposeTheWindowUsedForTheRebuild() {
-        StatRepository.StatWindow window = repository.window("realm-a").orElseThrow();
+        StatWindow window = repository.window("realm-a").orElseThrow();
 
         assertEquals(WIDE_START, window.start());
         assertEquals(WIDE_END, window.end());
