@@ -45,13 +45,11 @@ class RbaFeatureExtractorTest {
 
     @Test
     void testNormalizeIpAddress_D12_FullIpv6() {
-        // Syntax-Check: 1:2:3:4:5:6:7::8 hat doppeltes '::' und ist ungültig -> liefert sentinel
         assertEquals(FeatureValues.UNRESOLVED, extractor.normalizeIpAddress("1:2:3:4:5:6:7::8"));
     }
 
     @Test
     void testNormalizeIpAddress_D12_Ipv6WithZoneId() {
-        // Korrektes erwartetes Prefix (fe80) statt 0:0:0:0...
         assertEquals("fe80:0:0:0:0:0:0:1", extractor.normalizeIpAddress("fe80::1%eth0"));
     }
 
