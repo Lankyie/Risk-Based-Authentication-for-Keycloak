@@ -163,6 +163,9 @@ public final class GlobalStatsSnapshot implements GlobalStats {
             if (count < 0L) {
                 throw new IllegalArgumentException("Node count must not be negative: " + count);
             }
+            if (nodeCounts.containsKey(key)) {
+                throw new IllegalStateException("Duplicate node count for key: " + key);
+            }
             nodeCounts.put(key, count);
             return this;
         }
@@ -175,6 +178,9 @@ public final class GlobalStatsSnapshot implements GlobalStats {
             if (rawSum < 0L) {
                 throw new IllegalArgumentException("rawSum must not be negative: " + rawSum);
             }
+            if (rawConditionalSums.containsKey(key)) {
+                throw new IllegalStateException("Duplicate conditional sum for key: " + key);
+            }
             rawConditionalSums.put(key, rawSum);
             return this;
         }
@@ -186,6 +192,9 @@ public final class GlobalStatsSnapshot implements GlobalStats {
             }
             if (distinct < 0L) {
                 throw new IllegalArgumentException("Distinct count must not be negative: " + distinct);
+            }
+            if (distinctCounts.containsKey(feature)) {
+                throw new IllegalStateException("Duplicate distinct count for key: " + feature);
             }
             distinctCounts.put(feature, distinct);
             return this;

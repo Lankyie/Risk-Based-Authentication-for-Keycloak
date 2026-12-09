@@ -107,17 +107,41 @@ class GlobalStatsSnapshotTest {
         }
 
         @Test
-        void remainsImmutableIfBuilderIsMutatedAfterBuild() {
+        void rejectsDuplicateKeysInBuilder() {
+                NodeKey nodeKey = NodeKey.of(
+                                StatEdge.marginalEdge(FeatureKey.IP_COUNTRY).orElseThrow(),
+                                StatEdge.ROOT,
+                                "DE");
                 ParentKey parentKey = new ParentKey(FeatureKey.IP_COUNTRY, "DE");
-                ReadSet readSet = new ReadSet(Set.of(), Set.of(parentKey), Set.of());
+                ReadSet readSet = new ReadSet(Set.of(nodeKey), Set.of(parentKey), EnumSet.of(FeatureKey.IP_ASN));
+
+                GlobalStatsSnapshot.Builder nodeBuilder = GlobalStatsSnapshot.builder(readSet)
+                                .putNodeCount(nodeKey, 1L);
+                assertThrows(IllegalStateException.class, () -> nodeBuilder.putNodeCount(nodeKey, 2L));
+
+                GlobalStatsSnapshot.Builder parentBuilder = GlobalStatsSnapshot.builder(readSet)
+                                .putRawConditionalSum(parentKey, 1L);
+                assertThrows(IllegalStateException.class, () -> parentBuilder.putRawConditionalSum(parentKey, 2L));
+
+                GlobalStatsSnapshot.Builder distinctBuilder = GlobalStatsSnapshot.builder(readSet)
+                                .putDistinct(FeatureKey.IP_ASN, 1L);
+                assertThrows(IllegalStateException.class, () -> distinctBuilder.putDistinct(FeatureKey.IP_ASN, 2L));
+        }
+
+        @Test
+        void remainsImmutableIfBuilderIsMutatedAfterBuild() {
+                ParentKey firstParent = new ParentKey(FeatureKey.IP_COUNTRY, "DE");
+                ParentKey secondParent = new ParentKey(FeatureKey.IP_COUNTRY, "NL");
+                ReadSet readSet = new ReadSet(Set.of(), Set.of(firstParent, secondParent), Set.of());
 
                 GlobalStatsSnapshot.Builder builder = GlobalStatsSnapshot.builder(readSet)
-                                .putRawConditionalSum(parentKey, 2L);
+                                .putRawConditionalSum(firstParent, 2L);
                 GlobalStatsSnapshot snapshot = builder.build();
 
-                builder.putRawConditionalSum(parentKey, 99L);
+                builder.putRawConditionalSum(secondParent, 99L);
 
                 assertEquals(3L, snapshot.conditionalUnseen(FeatureKey.IP_COUNTRY, "DE"));
+                assertEquals(1L, snapshot.conditionalUnseen(FeatureKey.IP_COUNTRY, "NL"));
         }
 
         @Test

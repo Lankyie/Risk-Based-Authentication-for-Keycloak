@@ -313,6 +313,15 @@ class StatEdgeTest {
         assertThrows(IllegalStateException.class, () -> StatEdge.buildMarginalEdges(withDuplicate));
     }
 
+    @Test
+    void edgeRoundTripsForEveryStatEdge() {
+        for (StatEdge edge : StatEdge.values()) {
+            String parentValue = edge.isMarginal() ? StatEdge.ROOT : "parent-val";
+            NodeKey key = NodeKey.of(edge, parentValue, "child-val");
+            assertEquals(edge, key.edge(), "Roundtrip mismatch for edge " + edge);
+        }
+    }
+
     private static boolean reaches(FeatureKey from, FeatureKey target, Set<FeatureKey> visited) {
         for (StatEdge edge : StatEdge.values()) {
             if (edge.isMarginal() || edge.parent() != from) {
