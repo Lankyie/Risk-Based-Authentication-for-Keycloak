@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
@@ -118,10 +119,21 @@ public class StatRepository {
         }
 
         public UserHistory loadUserHistory(String realmId, String userId) {
+                Objects.requireNonNull(realmId, "realmId must not be null.");
+                Objects.requireNonNull(userId, "userId must not be null");
+
                 Optional<StatWindow> statWindow = window(realmId);
+
                 if (statWindow.isEmpty()) {
                         return new UserHistory.Builder().build();
                 }
+                return loadUserHistory(realmId, userId, statWindow.orElseThrow());
+        }
+
+        public UserHistory loadUserHistory(String realmId, String userId, StatWindow window) {
+                Objects.requireNonNull(realmId, "realmId must not be null.");
+                Objects.requireNonNull(userId, "userId must not be null.");
+                Objects.requireNonNull(window, "Statistics window timeframe must not be null.");
 
                 StringBuilder columns = new StringBuilder();
                 for (FeatureKey key : KEYS) {
@@ -139,8 +151,8 @@ public class StatRepository {
                 try (Stream<?> stream = em.createNativeQuery(sql)
                                 .setParameter("realmId", realmId)
                                 .setParameter("userId", userId)
-                                .setParameter("windowStart", statWindow.get().start().toEpochMilli())
-                                .setParameter("windowEnd", statWindow.get().end().toEpochMilli())
+                                .setParameter("windowStart", window.start().toEpochMilli())
+                                .setParameter("windowEnd", window.end().toEpochMilli())
                                 .setMaxResults(maxHistoryRows + 1)
                                 .setHint("org.hibernate.fetchSize", FETCH_SIZE)
                                 .getResultStream()) {

@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
@@ -71,9 +72,13 @@ import de.jlu.rba.model.feature.UserAgentFeatures;
 import de.jlu.rba.model.source.RiskSource;
 import de.jlu.rba.model.source.ScoringGate;
 import de.jlu.rba.model.stats.GlobalStats;
-import de.jlu.rba.model.stats.StatEdge;
+import de.jlu.rba.model.stats.GlobalStatsSnapshot;
+import de.jlu.rba.model.stats.NodeKey;
+import de.jlu.rba.model.stats.ParentKey;
+import de.jlu.rba.model.stats.ReadSet;
+import de.jlu.rba.model.stats.StatWindow;
 import de.jlu.rba.model.stats.UserHistory;
-import de.jlu.rba.persistence.RepositoryGlobalStats;
+import de.jlu.rba.persistence.GlobalStatsSnapshotLoader;
 import de.jlu.rba.persistence.StatRepository;
 import de.jlu.rba.rtt.RttMeasurementProvider;
 import de.jlu.rba.useragent.UserAgentAnalyzer;
@@ -111,6 +116,10 @@ class RbaAuthenticatorIntegrationTest {
       private RiskEngine tofuEngine;
       private EntityManager entityManager;
       private EventBuilder event;
+
+      private static final StatWindow DEFAULT_WINDOW = new StatWindow(
+                  Instant.parse("2026-01-01T00:00:00Z"),
+                  Instant.parse("2026-01-02T00:00:00Z"));
 
       private record UserAgentComponentFixture(
                   UserAgentAnalyzerComponent component,
@@ -233,25 +242,6 @@ class RbaAuthenticatorIntegrationTest {
       }
 
       @Test
-      void disabledRejectCapsMaximumScoreAtMfa() {
-            scoreMain(1.0);
-
-            try (var ignored = statistics(history(20))) {
-                  authenticator(
-                              TofuMode.LOG_AND_ALLOW,
-                              new Thresholds(MFA, REJECT, false),
-                              tofuThresholds(),
-                              false,
-                              extractor(REMOTE_ADDR))
-                              .authenticate(context);
-            }
-
-            assertDecision(RiskDecision.MFA);
-            verify(context).success();
-            verify(context, never()).failure(any(AuthenticationFlowError.class));
-      }
-
-      @Test
       void engineIllegalStateFailsSemiClosedWithMfa() {
             when(riskEngine.score(any(), any(), any()))
                         .thenThrow(new IllegalStateException("inconsistent window"));
@@ -285,102 +275,31 @@ class RbaAuthenticatorIntegrationTest {
       }
 
       @Test
-      void unexpectedEngineExceptionPropagates() {
-            when(riskEngine.score(any(), any(), any()))
-                        .thenThrow(new NullPointerException("engine bug"));
-
-            try (var ignored = statistics(history(20))) {
-                  RbaAuthenticator authenticator = authenticator();
-
-                  NullPointerException exception = assertThrows(
-                              NullPointerException.class,
-                              () -> authenticator.authenticate(context));
-
-                  assertEquals("engine bug", exception.getMessage());
-            }
-
-            verify(context, never()).success();
-            verify(context, never()).failure(any(AuthenticationFlowError.class));
-            assertHistoryNotMarked();
-            assertNoDecision();
-      }
-
-      @Test
-      void historyLoadFailurePropagatesWithoutScoring() {
-            try (var ignored = mockConstruction(
+      void historyLoadPersistenceExceptionPropagatesWithoutScoring() {
+            try (MockedConstruction<StatRepository> repoMock = mockConstruction(
                         StatRepository.class,
-                        (repository, construction) -> {
-                              when(repository.loadUserHistory(REALM_ID, USER_ID))
-                                          .thenThrow(new IllegalStateException("database down"));
-                        })) {
+                        (repository, construction) -> when(repository.loadUserHistory(
+                                    any(), any(), any(StatWindow.class)))
+                                    .thenThrow(new jakarta.persistence.PersistenceException("db down")));
+                        MockedConstruction<GlobalStatsSnapshotLoader> loaderMock = mockConstruction(
+                                    GlobalStatsSnapshotLoader.class,
+                                    (loader, construction) -> when(loader.loadSnapshot(
+                                                any(), any(ReadSet.class)))
+                                                .thenAnswer(inv -> stubSnapshot(
+                                                            inv.getArgument(1, ReadSet.class),
+                                                            DEFAULT_WINDOW,
+                                                            100L,
+                                                            10L,
+                                                            1L)))) {
 
-                  RbaAuthenticator authenticator = authenticator();
-
-                  IllegalStateException exception = assertThrows(
-                              IllegalStateException.class,
-                              () -> authenticator.authenticate(context));
-
-                  assertEquals("database down", exception.getMessage());
+                  assertThrows(
+                              jakarta.persistence.PersistenceException.class,
+                              () -> authenticator().authenticate(context));
             }
 
             assertNotScored();
             verify(context, never()).success();
             verify(context, never()).failure(any(AuthenticationFlowError.class));
-      }
-
-      @Test
-      void constructsExactlyOneRepositoryWithMaxHistoryRows() {
-            UserHistory history = history(20);
-            List<List<?>> arguments = new ArrayList<>();
-
-            try (MockedConstruction<StatRepository> construction = mockConstruction(
-                        StatRepository.class,
-                        (repository, constructionContext) -> {
-                              arguments.add(constructionContext.arguments());
-                              when(repository.loadUserHistory(REALM_ID, USER_ID)).thenReturn(history);
-                        })) {
-
-                  authenticator().authenticate(context);
-                  assertEquals(1, construction.constructed().size());
-            }
-
-            assertEquals(List.of(List.of(entityManager, MAX_HISTORY_ROWS)), arguments);
-      }
-
-      @Test
-      void engineReceivesLoadedHistoryAndRealmBoundGlobalStats() {
-            UserHistory history = history(20);
-
-            try (MockedConstruction<StatRepository> construction = mockConstruction(
-                        StatRepository.class,
-                        (repository, constructionContext) -> {
-                              when(repository.loadUserHistory(REALM_ID, USER_ID)).thenReturn(history);
-                              when(repository.numGlobal(REALM_ID)).thenReturn(42L);
-                              when(repository.numUsers(REALM_ID)).thenReturn(7L);
-                              when(repository.globalObservations(REALM_ID, FeatureKey.IP_ADDRESS))
-                                          .thenReturn(40L);
-                        })) {
-
-                  authenticator().authenticate(context);
-
-                  ArgumentCaptor<UserHistory> historyCaptor = ArgumentCaptor.forClass(UserHistory.class);
-                  ArgumentCaptor<GlobalStats> statsCaptor = ArgumentCaptor.forClass(GlobalStats.class);
-
-                  verify(riskEngine).score(
-                              any(LoginContext.class),
-                              historyCaptor.capture(),
-                              statsCaptor.capture());
-
-                  assertSame(history, historyCaptor.getValue());
-
-                  GlobalStats stats = statsCaptor.getValue();
-                  assertInstanceOf(RepositoryGlobalStats.class, stats);
-                  assertEquals(42L, stats.numGlobal());
-                  assertEquals(7L, stats.numUsers());
-                  assertEquals(40L, stats.observations(FeatureKey.IP_ADDRESS));
-
-                  verify(construction.constructed().get(0)).numGlobal(REALM_ID);
-            }
       }
 
       @Test
@@ -703,7 +622,7 @@ class RbaAuthenticatorIntegrationTest {
       }
 
       @Test
-      void defaultConfigurationWithoutRttAllowsKnownLoginWithRealExtendEngine() {
+      void defaultConfigurationWithoutRttAllowsKnownLoginWithRealExtendEngine() throws Exception {
             FeatureWeightings weightings = FeatureWeightingsFactory.defaultWeightings(false);
 
             assertDefaultConfigurationAllows(
@@ -714,7 +633,7 @@ class RbaAuthenticatorIntegrationTest {
       }
 
       @Test
-      void defaultConfigurationWithoutRttAllowsKnownLoginWithRealSimpleEngine() {
+      void defaultConfigurationWithoutRttAllowsKnownLoginWithRealSimpleEngine() throws Exception {
             FeatureWeightings weightings = FeatureWeightingsFactory.defaultWeightings(false);
 
             assertDefaultConfigurationAllows(
@@ -725,7 +644,7 @@ class RbaAuthenticatorIntegrationTest {
       }
 
       @Test
-      void defaultConfigurationWithoutRttAllowsKnownLoginInSimpleTofuWindow() {
+      void defaultConfigurationWithoutRttAllowsKnownLoginInSimpleTofuWindow() throws Exception {
             FeatureWeightings weightings = FeatureWeightingsFactory.defaultWeightings(false);
 
             assertDefaultConfigurationAllows(
@@ -901,6 +820,255 @@ class RbaAuthenticatorIntegrationTest {
             verify(riskEngine, never()).score(any(), any(), any());
       }
 
+      @Test
+      void constructsExactlyOneRepositoryWithMaxHistoryRows() {
+            UserHistory history = history(20);
+            List<List<?>> arguments = new ArrayList<>();
+
+            try (MockedConstruction<StatRepository> construction = mockConstruction(
+                        StatRepository.class,
+                        (repository, constructionContext) -> {
+                              arguments.add(constructionContext.arguments());
+                              when(repository.loadUserHistory(
+                                          eq(REALM_ID), eq(USER_ID), any(StatWindow.class)))
+                                          .thenReturn(history);
+                        });
+                        MockedConstruction<GlobalStatsSnapshotLoader> loaderMock = mockConstruction(
+                                    GlobalStatsSnapshotLoader.class,
+                                    (loader, constructionContext) -> when(
+                                                loader.loadSnapshot(eq(REALM_ID), any(ReadSet.class)))
+                                                .thenAnswer(inv -> stubSnapshot(
+                                                            inv.getArgument(1, ReadSet.class),
+                                                            DEFAULT_WINDOW,
+                                                            100L,
+                                                            10L,
+                                                            1L)))) {
+
+                  authenticator().authenticate(context);
+                  assertEquals(1, construction.constructed().size());
+            }
+
+            assertEquals(List.of(List.of(entityManager, MAX_HISTORY_ROWS)), arguments);
+      }
+
+      @Test
+      void engineReceivesLoadedHistoryAndRealmBoundGlobalStats() {
+            UserHistory history = history(20);
+
+            try (var ignored = statistics(history, DEFAULT_WINDOW, 42L, 7L, 40L)) {
+                  authenticator().authenticate(context);
+
+                  ArgumentCaptor<UserHistory> historyCaptor = ArgumentCaptor.forClass(UserHistory.class);
+                  ArgumentCaptor<GlobalStats> statsCaptor = ArgumentCaptor.forClass(GlobalStats.class);
+
+                  verify(riskEngine).score(
+                              any(LoginContext.class),
+                              historyCaptor.capture(),
+                              statsCaptor.capture());
+
+                  assertSame(history, historyCaptor.getValue());
+
+                  GlobalStats stats = statsCaptor.getValue();
+                  assertInstanceOf(GlobalStatsSnapshot.class, stats);
+                  GlobalStatsSnapshot snapshot = (GlobalStatsSnapshot) stats;
+                  assertEquals(Optional.of(DEFAULT_WINDOW), snapshot.window());
+                  assertEquals(42L, snapshot.numGlobal());
+                  assertEquals(7L, snapshot.numUsers());
+                  assertEquals(40L, snapshot.observations(FeatureKey.IP_ADDRESS));
+            }
+      }
+
+      @Test
+      void engineQueryingKeyOutsideReadSetFailsSemiClosedWithMfaAndScoringFailed() {
+            doAnswer(invocation -> {
+                  GlobalStats stats = invocation.getArgument(2, GlobalStats.class);
+                  stats.count(FeatureKey.RTT_BUCKET, "10");
+                  return new RiskScore(0.0);
+            }).when(riskEngine).score(any(), any(), any());
+
+            try (var ignored = statistics(history(20))) {
+                  authenticator().authenticate(context);
+            }
+
+            assertOutcome(RbaOutcome.SCORING_FAILED);
+            assertDecision(RiskDecision.MFA);
+            verify(context).success();
+            verify(context, never()).failure(any(AuthenticationFlowError.class));
+      }
+
+      @Test
+      void missingGlobalRowSkipsHistoryAndEngineAndRequiresMfa() {
+            try (MockedConstruction<StatRepository> repoMock = mockConstruction(
+                        StatRepository.class,
+                        (repository, construction) -> when(repository.loadUserHistory(
+                                    eq(REALM_ID), eq(USER_ID), any(StatWindow.class)))
+                                    .thenReturn(history(20)));
+                        MockedConstruction<GlobalStatsSnapshotLoader> loaderMock = mockConstruction(
+                                    GlobalStatsSnapshotLoader.class,
+                                    (loader, construction) -> when(
+                                                loader.loadSnapshot(eq(REALM_ID), any(ReadSet.class)))
+                                                .thenAnswer(inv -> stubSnapshot(
+                                                            inv.getArgument(1, ReadSet.class),
+                                                            null,
+                                                            0L,
+                                                            0L,
+                                                            0L)))) {
+
+                  authenticator().authenticate(context);
+
+                  verify(repoMock.constructed().get(0), never())
+                              .loadUserHistory(any(), any(), any());
+            }
+
+            assertNotScored();
+            assertTofuMode(TofuMode.REQUIRE_MFA);
+            assertDecision(RiskDecision.MFA);
+            verify(context).success();
+            verify(context, never()).failure(any(AuthenticationFlowError.class));
+      }
+
+      @Test
+      void loadUserHistoryReceivesSnapshotWindow() {
+            StatWindow expectedWindow = new StatWindow(
+                        Instant.parse("2026-06-01T00:00:00Z"),
+                        Instant.parse("2026-06-02T00:00:00Z"));
+
+            try (MockedConstruction<StatRepository> repoMock = mockConstruction(
+                        StatRepository.class,
+                        (repository, construction) -> when(repository.loadUserHistory(
+                                    eq(REALM_ID), eq(USER_ID), any(StatWindow.class)))
+                                    .thenReturn(history(20)));
+                        MockedConstruction<GlobalStatsSnapshotLoader> loaderMock = mockConstruction(
+                                    GlobalStatsSnapshotLoader.class,
+                                    (loader, construction) -> when(
+                                                loader.loadSnapshot(eq(REALM_ID), any(ReadSet.class)))
+                                                .thenAnswer(inv -> stubSnapshot(
+                                                            inv.getArgument(1, ReadSet.class),
+                                                            expectedWindow,
+                                                            100L,
+                                                            10L,
+                                                            1L)))) {
+
+                  authenticator().authenticate(context);
+
+                  ArgumentCaptor<StatWindow> windowCaptor = ArgumentCaptor.forClass(StatWindow.class);
+                  verify(repoMock.constructed().get(0))
+                              .loadUserHistory(eq(REALM_ID), eq(USER_ID), windowCaptor.capture());
+                  assertEquals(expectedWindow, windowCaptor.getValue());
+            }
+      }
+
+      @Test
+      void loaderIllegalStateFailsSemiClosedWithMfa() {
+            try (MockedConstruction<GlobalStatsSnapshotLoader> loaderMock = mockConstruction(
+                        GlobalStatsSnapshotLoader.class,
+                        (loader, construction) -> when(loader.loadSnapshot(eq(REALM_ID), any(ReadSet.class)))
+                                    .thenThrow(new IllegalStateException(
+                                                "Snapshot rows inconsistent while parsing snapshot.",
+                                                new IllegalArgumentException("invalid window"))))) {
+
+                  authenticator().authenticate(context);
+            }
+
+            assertNotScored();
+            assertOutcome(RbaOutcome.SCORING_FAILED);
+            assertDecision(RiskDecision.MFA);
+            verify(event, never()).detail(eq(RbaAuthenticator.USER_ROWS_DETAIL), anyString());
+            verify(event, never()).detail(eq(RbaAuthenticator.MODEL_DETAIL), anyString());
+            verify(context).success();
+            verify(context, never()).failure(any(AuthenticationFlowError.class));
+      }
+
+      @Test
+      void loaderPersistenceExceptionPropagates() {
+            try (MockedConstruction<GlobalStatsSnapshotLoader> loaderMock = mockConstruction(
+                        GlobalStatsSnapshotLoader.class,
+                        (loader, construction) -> when(loader.loadSnapshot(eq(REALM_ID), any(ReadSet.class)))
+                                    .thenThrow(new jakarta.persistence.PersistenceException("query failed")))) {
+
+                  assertThrows(
+                              jakarta.persistence.PersistenceException.class,
+                              () -> authenticator().authenticate(context));
+            }
+
+            assertNotScored();
+            verify(context, never()).success();
+            verify(context, never()).failure(any(AuthenticationFlowError.class));
+      }
+
+      @Test
+      void disabledRejectCapsMaximumScoreAtMfa() {
+            scoreMain(1.0);
+
+            try (var ignored = statistics(history(20))) {
+                  authenticator(
+                              TofuMode.LOG_AND_ALLOW,
+                              new Thresholds(MFA, REJECT, false),
+                              tofuThresholds(),
+                              false,
+                              extractor(REMOTE_ADDR))
+                              .authenticate(context);
+            }
+
+            assertDecision(RiskDecision.MFA);
+            verify(context).success();
+            verify(context, never()).failure(any(AuthenticationFlowError.class));
+      }
+
+      @Test
+      void unexpectedEngineExceptionPropagates() {
+            when(riskEngine.score(any(), any(), any()))
+                        .thenThrow(new NullPointerException("engine bug"));
+
+            try (var ignored = statistics(history(20))) {
+                  RbaAuthenticator authenticator = authenticator();
+
+                  NullPointerException exception = assertThrows(
+                              NullPointerException.class,
+                              () -> authenticator.authenticate(context));
+
+                  assertEquals("engine bug", exception.getMessage());
+            }
+
+            verify(context, never()).success();
+            verify(context, never()).failure(any(AuthenticationFlowError.class));
+            assertHistoryNotMarked();
+            assertNoDecision();
+      }
+
+      @Test
+      void historyLoadIllegalStateFailsSemiClosedWithMfaAndScoringFailed() {
+            try (MockedConstruction<StatRepository> repoMock = mockConstruction(
+                        StatRepository.class,
+                        (repository, construction) -> doThrow(new IllegalStateException("corrupt history row"))
+                                    .when(repository)
+                                    .loadUserHistory(any(), any(), any()));
+                        MockedConstruction<GlobalStatsSnapshotLoader> loaderMock = mockConstruction(
+                                    GlobalStatsSnapshotLoader.class,
+                                    (loader, construction) -> when(loader.loadSnapshot(
+                                                any(), any()))
+                                                .thenAnswer(inv -> stubSnapshot(
+                                                            inv.getArgument(1, ReadSet.class),
+                                                            DEFAULT_WINDOW,
+                                                            100L,
+                                                            10L,
+                                                            1L)))) {
+
+                  authenticator().authenticate(context);
+
+                  verify(repoMock.constructed().get(0))
+                              .loadUserHistory(any(), any(), any());
+            }
+
+            assertNotScored();
+            assertOutcome(RbaOutcome.SCORING_FAILED);
+            assertDecision(RiskDecision.MFA);
+            verify(event, never()).detail(eq(RbaAuthenticator.USER_ROWS_DETAIL), anyString());
+            verify(event, never()).detail(eq(RbaAuthenticator.MODEL_DETAIL), anyString());
+            verify(context).success();
+            verify(context, never()).failure(any(AuthenticationFlowError.class));
+      }
+
       private void run(UserHistory history) {
             try (var ignored = statistics(history)) {
                   authenticator().authenticate(context);
@@ -1050,7 +1218,7 @@ class RbaAuthenticatorIntegrationTest {
                   RiskEngine engine,
                   TofuMode tofuMode,
                   int rowCount,
-                  Optional<TofuMode> expectedTofuMode) {
+                  Optional<TofuMode> expectedTofuMode) throws Exception {
             Instant now = Instant.parse("2026-03-01T12:00:00Z");
             LoginContext baseline = RbaAuthenticator.assemble(
                         REMOTE_ADDR,
@@ -1119,36 +1287,84 @@ class RbaAuthenticatorIntegrationTest {
             return builder.build();
       }
 
-      private MockedConstruction<StatRepository> statistics(UserHistory history) {
-            return statistics(history, 100L, 10L, 0L);
-      }
-
-      private MockedConstruction<StatRepository> statistics(
+      private QuietCloseable statistics(
                   UserHistory history,
                   long numGlobal,
                   long numUsers,
                   long globalObservations) {
-            return mockConstruction(
+            return statistics(history, DEFAULT_WINDOW, numGlobal, numUsers, globalObservations);
+      }
+
+      @FunctionalInterface
+      private interface QuietCloseable extends AutoCloseable {
+            @Override
+            void close();
+      }
+
+      private QuietCloseable statistics(UserHistory history) {
+            return statistics(history, DEFAULT_WINDOW, 100L, 10L, 0L);
+      }
+
+      private QuietCloseable statistics(
+                  UserHistory history,
+                  StatWindow window,
+                  long numGlobal,
+                  long numUsers,
+                  long globalObservations) {
+            MockedConstruction<StatRepository> repositoryMock = mockConstruction(
                         StatRepository.class,
                         (repository, constructionContext) -> {
-                              when(repository.loadUserHistory(REALM_ID, USER_ID)).thenReturn(history);
-                              when(repository.numGlobal(REALM_ID)).thenReturn(numGlobal);
-                              when(repository.numUsers(REALM_ID)).thenReturn(numUsers);
-                              doAnswer(invocation -> globalObservations)
-                                          .when(repository)
-                                          .globalObservations(eq(REALM_ID), any(FeatureKey.class));
-                              doAnswer(invocation -> globalObservations)
-                                          .when(repository)
-                                          .count(eq(REALM_ID), any(FeatureKey.class), anyString());
-                              doAnswer(invocation -> globalObservations)
-                                          .when(repository)
-                                          .nodeCount(eq(REALM_ID), any(StatEdge.class), anyString(), anyString());
-                              doAnswer(invocation -> 1L)
-                                          .when(repository)
-                                          .distinct(eq(REALM_ID), any(FeatureKey.class));
-                              doAnswer(invocation -> 1L)
-                                          .when(repository)
-                                          .conditionalUnseen(eq(REALM_ID), any(FeatureKey.class), anyString());
+                              if (window != null) {
+                                    when(repository.loadUserHistory(
+                                                anyString(), anyString(), any(StatWindow.class)))
+                                                .thenReturn(history);
+                              }
                         });
+
+            MockedConstruction<GlobalStatsSnapshotLoader> loaderMock = mockConstruction(
+                        GlobalStatsSnapshotLoader.class,
+                        (loader, constructionContext) -> when(loader.loadSnapshot(
+                                    anyString(), any(ReadSet.class)))
+                                    .thenAnswer(invocation -> stubSnapshot(
+                                                invocation.getArgument(1, ReadSet.class),
+                                                window,
+                                                numGlobal,
+                                                numUsers,
+                                                globalObservations)));
+
+            return () -> {
+                  loaderMock.close();
+                  repositoryMock.close();
+            };
+      }
+
+      private static GlobalStatsSnapshot stubSnapshot(
+                  ReadSet readSet,
+                  StatWindow window,
+                  long numGlobal,
+                  long numUsers,
+                  long globalObservations) {
+            GlobalStatsSnapshot.Builder builder = GlobalStatsSnapshot.builder(readSet);
+            if (window != null) {
+                  Map<FeatureKey, Long> observations = new EnumMap<>(FeatureKey.class);
+                  for (FeatureKey key : FeatureKey.values()) {
+                        observations.put(key, globalObservations);
+                  }
+                  builder.globalRow(new GlobalStatsSnapshot.GlobalRow(
+                              window,
+                              numGlobal,
+                              numUsers,
+                              observations));
+            }
+            for (NodeKey nodeKey : readSet.nodeKeys()) {
+                  builder.putNodeCount(nodeKey, Math.max(0L, globalObservations));
+            }
+            for (ParentKey parentKey : readSet.parentKeys()) {
+                  builder.putRawConditionalSum(parentKey, 1L);
+            }
+            for (FeatureKey distinctFeature : readSet.distinctFeatures()) {
+                  builder.putDistinct(distinctFeature, 1L);
+            }
+            return builder.build();
       }
 }

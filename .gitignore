@@ -18,7 +18,7 @@ Thumbs.db
 
 # Docker
 docker-data/
-nginx/default.conf
+nginx/
 
 # Maven
 .mvn/timing.properties

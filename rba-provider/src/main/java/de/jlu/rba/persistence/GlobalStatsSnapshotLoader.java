@@ -55,8 +55,8 @@ public final class GlobalStatsSnapshotLoader {
         }
 
         // Slots for ip_address and ua_string stay unused in ReadSet. ASN and browser
-        // are never the parent of an edge so no stat_parent rows exist (any new parent edge gets a
-        // slot via conditionalParentFeatures()).
+        // are never the parent of an edge so no stat_parent rows exist (any new parent
+        // edge gets a slot via conditionalParentFeatures()).
         Map<FeatureKey, ParentKey> parentSlotKeys = indexParentKeysByFeature(readSet);
         for (FeatureKey parentFeature : conditionalParentFeatures()) {
             ParentKey pk = parentSlotKeys.get(parentFeature);
@@ -77,40 +77,46 @@ public final class GlobalStatsSnapshotLoader {
 
         List<Object[]> rows = query.getResultList();
 
-        GlobalStatsSnapshot.Builder builder = GlobalStatsSnapshot.builder(readSet);
-        Map<String, Long> globalMetrics = new LinkedHashMap<>();
+        try {
+            GlobalStatsSnapshot.Builder builder = GlobalStatsSnapshot.builder(readSet);
+            Map<String, Long> globalMetrics = new LinkedHashMap<>();
 
-        for (Object[] row : rows) {
-            String kind = (String) row[0];
-            String parentFeature = (String) row[1];
-            String parentValue = (String) row[2];
-            String childFeature = (String) row[3];
-            String childValue = (String) row[4];
-            long value = ((Number) row[5]).longValue();
+            for (Object[] row : rows) {
+                String kind = (String) row[0];
+                String parentFeature = (String) row[1];
+                String parentValue = (String) row[2];
+                String childFeature = (String) row[3];
+                String childValue = (String) row[4];
+                long value = ((Number) row[5]).longValue();
 
-            switch (kind) {
-                case "G", "O" -> {
-                    if (globalMetrics.containsKey(childFeature)) {
-                        throw new IllegalStateException("Duplicate global metric in snapshot " + childFeature);
+                switch (kind) {
+                    case "G", "O" -> {
+                        if (globalMetrics.containsKey(childFeature)) {
+                            throw new IllegalStateException("Duplicate global metric in snapshot " + childFeature);
+                        }
+                        globalMetrics.put(childFeature, value);
                     }
-                    globalMetrics.put(childFeature, value);
+                    case "N" -> {
+                        NodeKey key = new NodeKey(parentFeature, parentValue, FeatureKey.fromKey(childFeature),
+                                childValue);
+                        builder.putNodeCount(key, value);
+                    }
+                    case "P" ->
+                        builder.putRawConditionalSum(new ParentKey(FeatureKey.fromKey(parentFeature), parentValue),
+                                value);
+                    case "D" -> builder.putDistinct(FeatureKey.fromKey(childFeature), value);
+                    default -> throw new IllegalStateException("Unexpected snapshot row kind: " + kind);
                 }
-                case "N" -> {
-                    NodeKey key = new NodeKey(parentFeature, parentValue, FeatureKey.fromKey(childFeature), childValue);
-                    builder.putNodeCount(key, value);
-                }
-                case "P" ->
-                    builder.putRawConditionalSum(new ParentKey(FeatureKey.fromKey(parentFeature), parentValue), value);
-                case "D" -> builder.putDistinct(FeatureKey.fromKey(childFeature), value);
-                default -> throw new IllegalStateException("Unexpected snapshot row kind: " + kind);
             }
-        }
 
-        if (!globalMetrics.isEmpty()) {
-            builder.globalRow(toGlobalRow(globalMetrics));
-        }
+            if (!globalMetrics.isEmpty()) {
+                builder.globalRow(toGlobalRow(globalMetrics));
+            }
+            return builder.build();
 
-        return builder.build();
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("Snapshot rows inconsistent while parsing snapshot.", e);
+        }
     }
 
     private static Map<StatEdge, NodeKey> indexNodeKeysByEdge(ReadSet readSet) {
@@ -119,8 +125,7 @@ public final class GlobalStatsSnapshotLoader {
             StatEdge edge = nodeKey.edge();
             NodeKey previous = map.put(edge, nodeKey);
             if (previous != null) {
-                throw new IllegalStateException(
-                        "Multiple NodeKeys for edge " + edge + ": " + previous + " and " + nodeKey);
+                throw new IllegalStateException("Multiple NodeKeys for edge " + edge);
             }
         }
         return map;
@@ -148,7 +153,7 @@ public final class GlobalStatsSnapshotLoader {
     private static long requireMetric(Map<String, Long> metrics, String key) {
         Long val = metrics.get(key);
         if (val == null) {
-            throw new IllegalStateException("incomplete global metrics in snapshot. Missing: " + key);
+            throw new IllegalStateException("Incomplete global metrics in snapshot. Missing: " + key);
         }
         return val;
     }
@@ -253,8 +258,7 @@ public final class GlobalStatsSnapshotLoader {
         for (ParentKey parentKey : readSet.parentKeys()) {
             ParentKey previous = map.put(parentKey.parent(), parentKey);
             if (previous != null) {
-                throw new IllegalStateException("Multiple ParentKeys for parent feature " + parentKey.parent() + ": "
-                        + previous + " and " + parentKey);
+                throw new IllegalStateException("Multiple ParentKeys for parent feature " + parentKey.parent());
             }
         }
         return map;

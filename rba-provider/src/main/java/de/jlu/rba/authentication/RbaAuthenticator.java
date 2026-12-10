@@ -42,9 +42,11 @@ import de.jlu.rba.model.feature.RttMeasurement;
 import de.jlu.rba.model.feature.UserAgentFeatures;
 import de.jlu.rba.model.source.ScoringGate;
 import de.jlu.rba.model.stats.GlobalStats;
+import de.jlu.rba.model.stats.GlobalStatsSnapshot;
+import de.jlu.rba.model.stats.ReadSet;
 import de.jlu.rba.model.stats.UserHistory;
+import de.jlu.rba.persistence.GlobalStatsSnapshotLoader;
 import de.jlu.rba.persistence.LoginContextCodec;
-import de.jlu.rba.persistence.RepositoryGlobalStats;
 import de.jlu.rba.persistence.StatRepository;
 import de.jlu.rba.rtt.RttMeasurementProvider;
 import de.jlu.rba.useragent.UserAgentAnalyzer;
@@ -161,46 +163,64 @@ public class RbaAuthenticator implements Authenticator {
 
       EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
       StatRepository repository = new StatRepository(em, maxHistoryRows);
+      GlobalStatsSnapshotLoader snapshotLoader = new GlobalStatsSnapshotLoader(em);
+      ReadSet readSet = ReadSet.forLogin(loginContext.features());
 
       long start = System.nanoTime();
-      UserHistory history = repository.loadUserHistory(realmId, userId);
-      if (history.isTruncated()) {
-         logger.debugf("RBA history truncated for realm=%s user=%s: scored on %d logins.", realmId, userId,
-               history.loadedRows());
-      }
-      logger.debugf("RBA history load: user_rows=%d in %d ms", history.loadedRows(),
-            (System.nanoTime() - start) / 1_000_000);
 
-      Optional<TofuMode> tofu = tofuPolicy.modeFor(history);
-      tofu.ifPresent(tofuMode -> context.getEvent().detail(TOFU_MODE_DETAIL, tofuMode.name()));
-
+      GlobalStatsSnapshot snapshot = null;
+      UserHistory history = null;
       RiskDecision decision;
       RbaOutcome outcome;
       double scoreValue = Double.NaN;
       String modelId = null;
+      Optional<TofuMode> tofu = Optional.empty();
 
-      if (tofu.isPresent() && tofu.get() != TofuMode.SIMPLE) {
-         decision = tofu.get() == TofuMode.REQUIRE_MFA ? RiskDecision.MFA : RiskDecision.ALLOW;
-         outcome = RbaOutcome.TOFU;
+      try {
+         snapshot = snapshotLoader.loadSnapshot(realmId, readSet);
+         history = snapshot.window().map(window -> repository.loadUserHistory(realmId, userId, window))
+               .orElseGet(UserHistory::empty);
+      } catch (IllegalStateException e) {
+         logger.errorf(e, "Failed to load global stats snapshot or user history for realm=%s", realmId);
+      }
+
+      if (history == null) {
+         decision = RiskDecision.MFA;
+         outcome = RbaOutcome.SCORING_FAILED;
       } else {
-         ScoringModel model = tofu.isPresent() ? tofuPolicy.scoringModel() : scoringModel;
-         modelId = model.engine().modelId();
-         GlobalStats globalStats = new RepositoryGlobalStats(repository, realmId);
-         try {
-            RiskScore riskScore = model.engine().score(loginContext, history, globalStats);
-            scoreValue = riskScore.value();
-            decision = model.thresholds().decide(riskScore);
-            outcome = tofu.isPresent() ? RbaOutcome.TOFU : RbaOutcome.SCORED;
-         } catch (IllegalStateException e) {
-            logger.errorf(e, "RBA scoring failed for realm=%s user=%s. Failing semi-closed by requiring MFA.", realmId,
-                  userId);
-            scoreValue = Double.NaN;
-            decision = RiskDecision.MFA;
-            outcome = RbaOutcome.SCORING_FAILED;
+         if (history.isTruncated()) {
+            logger.debugf("RBA history truncated for realm=%s, user=%s: scored on %d logins.", realmId, userId,
+                  history.loadedRows());
+         }
+         logger.debugf("RBA history load: userRows=%d in %d ms.", history.loadedRows(),
+               (System.nanoTime() - start) / 1_000_000);
+
+         tofu = tofuPolicy.modeFor(history);
+         tofu.ifPresent(tofuMode -> context.getEvent().detail(TOFU_MODE_DETAIL, tofuMode.name()));
+
+         if (tofu.isPresent() && tofu.get() != TofuMode.SIMPLE) {
+            decision = tofu.get() == TofuMode.REQUIRE_MFA ? RiskDecision.MFA : RiskDecision.ALLOW;
+            outcome = RbaOutcome.TOFU;
+         } else {
+            ScoringModel model = tofu.isPresent() ? tofuPolicy.scoringModel() : scoringModel;
+            modelId = model.engine().modelId();
+            GlobalStats globalStats = snapshot;
+            try {
+               RiskScore riskScore = model.engine().score(loginContext, history, globalStats);
+               scoreValue = riskScore.value();
+               decision = model.thresholds().decide(riskScore);
+               outcome = tofu.isPresent() ? RbaOutcome.TOFU : RbaOutcome.SCORED;
+            } catch (IllegalStateException e) {
+               logger.errorf(e, "RBA scoring failed for realm=%s. Failing semi-closed by requiring MFA.", realmId);
+               scoreValue = Double.NaN;
+               decision = RiskDecision.MFA;
+               outcome = RbaOutcome.SCORING_FAILED;
+            }
          }
       }
 
       String tofuLabel = tofu.map(TofuMode::name).orElse("NONE");
+      String userRowsLabel = history != null ? Long.toString(history.loadedRows()) : "n/a";
 
       recordOutcome(context, outcome);
       context.getEvent().detail(DECISION_DETAIL, decision.name());
@@ -210,15 +230,17 @@ public class RbaAuthenticator implements Authenticator {
       if (!Double.isNaN(scoreValue)) {
          context.getEvent().detail(SCORE_DETAIL, String.format(Locale.ROOT, "%.6f", scoreValue));
       }
-      context.getEvent().detail(USER_ROWS_DETAIL, Long.toString(history.loadedRows()));
+      if (history != null) {
+         context.getEvent().detail(USER_ROWS_DETAIL, Long.toString(history.loadedRows()));
+      }
       context.getAuthenticationSession().setAuthNote(DECISION_NOTE, decision.name());
 
       if (decision == RiskDecision.ALLOW) {
          logger.debugf("RBA decision: realm=%s user=%s mode=%s outcome=%s decision=%s score=%.6f user_rows=%d", realmId,
-               userId, tofuLabel, outcome, decision, scoreValue, history.loadedRows());
+               userId, tofuLabel, outcome, decision, scoreValue, userRowsLabel);
       } else {
          logger.infof("RBA decision: realm=%s user=%s mode=%s outcome=%s decision=%s score=%.6f user_rows=%d", realmId,
-               userId, tofuLabel, outcome, decision, scoreValue, history.loadedRows());
+               userId, tofuLabel, outcome, decision, scoreValue, userRowsLabel);
       }
       logger.debugf("RBA context: realm=%s, user=%s, ctx=%s", realmId, userId, loginContext);
 

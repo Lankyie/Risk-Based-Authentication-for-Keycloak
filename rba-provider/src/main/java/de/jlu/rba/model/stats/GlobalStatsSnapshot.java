@@ -102,7 +102,7 @@ public final class GlobalStatsSnapshot implements GlobalStats {
         NodeKey key = NodeKey.of(edge, parentAggregateValue, childAggregateValue);
         Long value = nodeCounts.get(key);
         if (value == null) {
-            throw new IllegalStateException("Node key outside loaded read set " + key);
+            throw new IllegalStateException("Node key outside loaded read set for edge " + key.edge());
         }
         return value;
     }
@@ -112,7 +112,7 @@ public final class GlobalStatsSnapshot implements GlobalStats {
         ParentKey key = new ParentKey(parent, parentAggregateValue);
         Long rawSum = rawConditionalSums.get(key);
         if (rawSum == null) {
-            throw new IllegalStateException("Conditional key outside loaded read set: " + key);
+            throw new IllegalStateException("Conditional key outside loaded read set for parent " + key.parent());
         }
         return rawSum + 1L;
     }
@@ -122,7 +122,7 @@ public final class GlobalStatsSnapshot implements GlobalStats {
         Objects.requireNonNull(key, "Feature key must not be null.");
         Long value = distinctCounts.get(key);
         if (value == null) {
-            throw new IllegalStateException("Distinct feature outside loaded read set " + key);
+            throw new IllegalStateException("Distinct feature outside loaded read set for feature " + key.name());
         }
         return value;
     }
@@ -158,13 +158,13 @@ public final class GlobalStatsSnapshot implements GlobalStats {
         public Builder putNodeCount(NodeKey key, long count) {
             Objects.requireNonNull(key, "Node key must not be null.");
             if (!readSet.nodeKeys().contains(key)) {
-                throw new IllegalStateException("Node key outside read set: " + key);
+                throw new IllegalStateException("Node key outside read set for edge " + key.edge());
             }
             if (count < 0L) {
-                throw new IllegalArgumentException("Node count must not be negative: " + count);
+                throw new IllegalArgumentException("Node count must not be negative (" + count + ").");
             }
             if (nodeCounts.containsKey(key)) {
-                throw new IllegalStateException("Duplicate node count for key: " + key);
+                throw new IllegalStateException("Duplicate node count for edge " + key.edge());
             }
             nodeCounts.put(key, count);
             return this;
@@ -173,13 +173,13 @@ public final class GlobalStatsSnapshot implements GlobalStats {
         public Builder putRawConditionalSum(ParentKey key, long rawSum) {
             Objects.requireNonNull(key, "Parent key must not be null.");
             if (!readSet.parentKeys().contains(key)) {
-                throw new IllegalStateException("Parent key outside read set: " + key);
+                throw new IllegalStateException("Parent key outside read set for parent " + key.parent());
             }
             if (rawSum < 0L) {
-                throw new IllegalArgumentException("rawSum must not be negative: " + rawSum);
+                throw new IllegalArgumentException("rawSum must not be negative (" + rawSum + ").");
             }
             if (rawConditionalSums.containsKey(key)) {
-                throw new IllegalStateException("Duplicate conditional sum for key: " + key);
+                throw new IllegalStateException("Duplicate conditional sum for parent " + key.parent());
             }
             rawConditionalSums.put(key, rawSum);
             return this;
@@ -188,13 +188,13 @@ public final class GlobalStatsSnapshot implements GlobalStats {
         public Builder putDistinct(FeatureKey feature, long distinct) {
             Objects.requireNonNull(feature, "Feature must not be null.");
             if (!readSet.distinctFeatures().contains(feature)) {
-                throw new IllegalStateException("Distinct feature outside read set: " + feature);
+                throw new IllegalStateException("Distinct feature outside read set.");
             }
             if (distinct < 0L) {
-                throw new IllegalArgumentException("Distinct count must not be negative: " + distinct);
+                throw new IllegalArgumentException("Distinct count must not be negative.");
             }
             if (distinctCounts.containsKey(feature)) {
-                throw new IllegalStateException("Duplicate distinct count for key: " + feature);
+                throw new IllegalStateException("Duplicate distinct count for key.");
             }
             distinctCounts.put(feature, distinct);
             return this;

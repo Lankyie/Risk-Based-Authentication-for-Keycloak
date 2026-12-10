@@ -14,7 +14,7 @@ public record NodeKey(String parentDiscriminator, String parentValue, FeatureKey
         Objects.requireNonNull(childAggregateValue, "Child aggregate value must not be null.");
 
         if (StatEdge.ROOT.equals(parentDiscriminator) && !StatEdge.ROOT.equals(parentValue)) {
-            throw new IllegalArgumentException("Root discriminator requires root parentValue, got: " + parentValue);
+            throw new IllegalArgumentException("Root discriminator requires root parentValue.");
         }
     }
 
@@ -29,10 +29,10 @@ public record NodeKey(String parentDiscriminator, String parentValue, FeatureKey
     public StatEdge edge() {
         if (StatEdge.ROOT.equals(parentDiscriminator())) {
             return StatEdge.marginalEdge(childFeature()).orElseThrow(
-                    () -> new IllegalStateException("No marginal StatEdge for childFeature=" + childFeature()));
+                    () -> new IllegalStateException("No marginal StatEdge for childFeature " + childFeature()));
         }
         FeatureKey parent = FeatureKey.fromKey(parentDiscriminator());
         return StatEdge.conditionalEdge(parent, childFeature()).orElseThrow(() -> new IllegalStateException(
-                "No conditional StatEdge for parent=" + parent + ", childFeature=" + childFeature()));
+                "No conditional StatEdge for childFeature " + childFeature() + " and parent " + parent));
     }
 }
