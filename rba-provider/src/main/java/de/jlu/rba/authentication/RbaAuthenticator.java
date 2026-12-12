@@ -236,10 +236,10 @@ public class RbaAuthenticator implements Authenticator {
       context.getAuthenticationSession().setAuthNote(DECISION_NOTE, decision.name());
 
       if (decision == RiskDecision.ALLOW) {
-         logger.debugf("RBA decision: realm=%s user=%s mode=%s outcome=%s decision=%s score=%.6f user_rows=%d", realmId,
+         logger.debugf("RBA decision: realm=%s user=%s mode=%s outcome=%s decision=%s score=%.6f user_rows=%s", realmId,
                userId, tofuLabel, outcome, decision, scoreValue, userRowsLabel);
       } else {
-         logger.infof("RBA decision: realm=%s user=%s mode=%s outcome=%s decision=%s score=%.6f user_rows=%d", realmId,
+         logger.infof("RBA decision: realm=%s user=%s mode=%s outcome=%s decision=%s score=%.6f user_rows=%s", realmId,
                userId, tofuLabel, outcome, decision, scoreValue, userRowsLabel);
       }
       logger.debugf("RBA context: realm=%s, user=%s, ctx=%s", realmId, userId, loginContext);
