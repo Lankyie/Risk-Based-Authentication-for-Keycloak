@@ -1,0 +1,16 @@
+Risk Based Authentication for Keycloak
+Copyright 2026 Yannik Glatthaar
+
+This product was developed as part of a master's thesis at
+Justus Liebig University Giessen.
+
+This product includes the trained neural network weights
+"fnn-rba-rotter-2025", provided by Daniel Rotter and redistributed with
+his permission. The weights are not licensed under the Apache License,
+Version 2.0. They are optimised for a fixed dataset and are not safe for
+use on every dataset, read the section on the limits of the bundled FNN
+model in the README before enabling it.
+
+  Daniel Rotter, Tim Schwabe, Markus Dürmuth: That's not you! Applying
+  Neural Networks to Risk-Based Authentication to Detect Suspicious
+  Logins. AISec '25, pp. 100-110. https://doi.org/10.1145/3733799.3762970
