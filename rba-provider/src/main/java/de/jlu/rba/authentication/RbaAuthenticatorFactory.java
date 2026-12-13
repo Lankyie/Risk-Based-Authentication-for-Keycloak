@@ -74,7 +74,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
     private static final int DEFAULT_TOFU_THRESHOLD = 12;
     private static final double DEFAULT_RISK_THRESHOLD_MFA = 0.5;
     private static final double DEFAULT_RISK_THRESHOLD_REJECT_LOGINS = 0.8;
-    private static final boolean DEFAULT_RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED = true;
+    private static final boolean DEFAULT_RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED = false;
     private static final String DEFAULT_SCORING_ENGINE = "EXTEND";
 
     private static final String TOFU_PREFIX = "tofu-";
