@@ -79,7 +79,7 @@ import de.jlu.rba.model.stats.ReadSet;
 import de.jlu.rba.model.stats.StatWindow;
 import de.jlu.rba.model.stats.UserHistory;
 import de.jlu.rba.persistence.GlobalStatsSnapshotLoader;
-import de.jlu.rba.persistence.StatRepository;
+import de.jlu.rba.persistence.LoginHistoryReader;
 import de.jlu.rba.rtt.RttMeasurementProvider;
 import de.jlu.rba.useragent.UserAgentAnalyzer;
 import de.jlu.rba.useragent.UserAgentAnalyzerComponent;
@@ -276,9 +276,9 @@ class RbaAuthenticatorIntegrationTest {
 
       @Test
       void historyLoadPersistenceExceptionPropagatesWithoutScoring() {
-            try (MockedConstruction<StatRepository> repoMock = mockConstruction(
-                        StatRepository.class,
-                        (repository, construction) -> when(repository.loadUserHistory(
+            try (MockedConstruction<LoginHistoryReader> readerMock = mockConstruction(
+                        LoginHistoryReader.class,
+                        (reader, construction) -> when(reader.loadUserHistory(
                                     any(), any(), any(StatWindow.class)))
                                     .thenThrow(new jakarta.persistence.PersistenceException("db down")));
                         MockedConstruction<GlobalStatsSnapshotLoader> loaderMock = mockConstruction(
@@ -821,15 +821,15 @@ class RbaAuthenticatorIntegrationTest {
       }
 
       @Test
-      void constructsExactlyOneRepositoryWithMaxHistoryRows() {
+      void constructsExactlyOneReaderWithMaxHistoryRows() {
             UserHistory history = history(20);
             List<List<?>> arguments = new ArrayList<>();
 
-            try (MockedConstruction<StatRepository> construction = mockConstruction(
-                        StatRepository.class,
-                        (repository, constructionContext) -> {
+            try (MockedConstruction<LoginHistoryReader> construction = mockConstruction(
+                        LoginHistoryReader.class,
+                        (reader, constructionContext) -> {
                               arguments.add(constructionContext.arguments());
-                              when(repository.loadUserHistory(
+                              when(reader.loadUserHistory(
                                           eq(REALM_ID), eq(USER_ID), any(StatWindow.class)))
                                           .thenReturn(history);
                         });
@@ -898,9 +898,9 @@ class RbaAuthenticatorIntegrationTest {
 
       @Test
       void missingGlobalRowSkipsHistoryAndEngineAndRequiresMfa() {
-            try (MockedConstruction<StatRepository> repoMock = mockConstruction(
-                        StatRepository.class,
-                        (repository, construction) -> when(repository.loadUserHistory(
+            try (MockedConstruction<LoginHistoryReader> readerMock = mockConstruction(
+                        LoginHistoryReader.class,
+                        (reader, construction) -> when(reader.loadUserHistory(
                                     eq(REALM_ID), eq(USER_ID), any(StatWindow.class)))
                                     .thenReturn(history(20)));
                         MockedConstruction<GlobalStatsSnapshotLoader> loaderMock = mockConstruction(
@@ -916,7 +916,7 @@ class RbaAuthenticatorIntegrationTest {
 
                   authenticator().authenticate(context);
 
-                  verify(repoMock.constructed().get(0), never())
+                  verify(readerMock.constructed().get(0), never())
                               .loadUserHistory(any(), any(), any());
             }
 
@@ -933,9 +933,9 @@ class RbaAuthenticatorIntegrationTest {
                         Instant.parse("2026-06-01T00:00:00Z"),
                         Instant.parse("2026-06-02T00:00:00Z"));
 
-            try (MockedConstruction<StatRepository> repoMock = mockConstruction(
-                        StatRepository.class,
-                        (repository, construction) -> when(repository.loadUserHistory(
+            try (MockedConstruction<LoginHistoryReader> readerMock = mockConstruction(
+                        LoginHistoryReader.class,
+                        (reader, construction) -> when(reader.loadUserHistory(
                                     eq(REALM_ID), eq(USER_ID), any(StatWindow.class)))
                                     .thenReturn(history(20)));
                         MockedConstruction<GlobalStatsSnapshotLoader> loaderMock = mockConstruction(
@@ -952,7 +952,7 @@ class RbaAuthenticatorIntegrationTest {
                   authenticator().authenticate(context);
 
                   ArgumentCaptor<StatWindow> windowCaptor = ArgumentCaptor.forClass(StatWindow.class);
-                  verify(repoMock.constructed().get(0))
+                  verify(readerMock.constructed().get(0))
                               .loadUserHistory(eq(REALM_ID), eq(USER_ID), windowCaptor.capture());
                   assertEquals(expectedWindow, windowCaptor.getValue());
             }
@@ -1038,10 +1038,10 @@ class RbaAuthenticatorIntegrationTest {
 
       @Test
       void historyLoadIllegalStateFailsSemiClosedWithMfaAndScoringFailed() {
-            try (MockedConstruction<StatRepository> repoMock = mockConstruction(
-                        StatRepository.class,
-                        (repository, construction) -> doThrow(new IllegalStateException("corrupt history row"))
-                                    .when(repository)
+            try (MockedConstruction<LoginHistoryReader> readerMock = mockConstruction(
+                        LoginHistoryReader.class,
+                        (reader, construction) -> doThrow(new IllegalStateException("corrupt history row"))
+                                    .when(reader)
                                     .loadUserHistory(any(), any(), any()));
                         MockedConstruction<GlobalStatsSnapshotLoader> loaderMock = mockConstruction(
                                     GlobalStatsSnapshotLoader.class,
@@ -1056,7 +1056,7 @@ class RbaAuthenticatorIntegrationTest {
 
                   authenticator().authenticate(context);
 
-                  verify(repoMock.constructed().get(0))
+                  verify(readerMock.constructed().get(0))
                               .loadUserHistory(any(), any(), any());
             }
 
@@ -1311,11 +1311,11 @@ class RbaAuthenticatorIntegrationTest {
                   long numGlobal,
                   long numUsers,
                   long globalObservations) {
-            MockedConstruction<StatRepository> repositoryMock = mockConstruction(
-                        StatRepository.class,
-                        (repository, constructionContext) -> {
+            MockedConstruction<LoginHistoryReader> readerMock = mockConstruction(
+                        LoginHistoryReader.class,
+                        (reader, constructionContext) -> {
                               if (window != null) {
-                                    when(repository.loadUserHistory(
+                                    when(reader.loadUserHistory(
                                                 anyString(), anyString(), any(StatWindow.class)))
                                                 .thenReturn(history);
                               }
@@ -1334,7 +1334,7 @@ class RbaAuthenticatorIntegrationTest {
 
             return () -> {
                   loaderMock.close();
-                  repositoryMock.close();
+                  readerMock.close();
             };
       }
 

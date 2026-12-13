@@ -47,7 +47,7 @@ import de.jlu.rba.model.stats.ReadSet;
 import de.jlu.rba.model.stats.UserHistory;
 import de.jlu.rba.persistence.GlobalStatsSnapshotLoader;
 import de.jlu.rba.persistence.LoginContextCodec;
-import de.jlu.rba.persistence.StatRepository;
+import de.jlu.rba.persistence.LoginHistoryReader;
 import de.jlu.rba.rtt.RttMeasurementProvider;
 import de.jlu.rba.useragent.UserAgentAnalyzer;
 import de.jlu.rba.useragent.UserAgentAnalyzerComponent;
@@ -162,7 +162,7 @@ public class RbaAuthenticator implements Authenticator {
             rttMeasurement);
 
       EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
-      StatRepository repository = new StatRepository(em, maxHistoryRows);
+      LoginHistoryReader loginHistoryReader = new LoginHistoryReader(em, maxHistoryRows);
       GlobalStatsSnapshotLoader snapshotLoader = new GlobalStatsSnapshotLoader(em);
       ReadSet readSet = ReadSet.forLogin(loginContext.features());
 
@@ -178,7 +178,7 @@ public class RbaAuthenticator implements Authenticator {
 
       try {
          snapshot = snapshotLoader.loadSnapshot(realmId, readSet);
-         history = snapshot.window().map(window -> repository.loadUserHistory(realmId, userId, window))
+         history = snapshot.window().map(window -> loginHistoryReader.loadUserHistory(realmId, userId, window))
                .orElseGet(UserHistory::empty);
       } catch (IllegalStateException e) {
          logger.errorf(e, "Failed to load global stats snapshot or user history for realm=%s", realmId);

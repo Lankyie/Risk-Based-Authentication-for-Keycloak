@@ -13,6 +13,8 @@ import org.junit.jupiter.api.Test;
 import de.jlu.rba.model.feature.FeatureKey;
 import de.jlu.rba.model.feature.FeatureValues;
 import de.jlu.rba.model.feature.LoginContext;
+import de.jlu.rba.model.stats.GlobalStatsSnapshot;
+import de.jlu.rba.model.stats.ReadSet;
 import de.jlu.rba.model.stats.StatEdge;
 import de.jlu.rba.model.stats.StatWindow;
 import de.jlu.rba.model.stats.UserHistory;
@@ -69,39 +71,6 @@ class UserHistoryLoadTest extends PersistenceTestBase {
         }
 
         @Test
-        void returnsEmptyHistoryWhenStatisticsHaveNotBeenBuilt() {
-                persist(login("realm-a", "user-1"), login("realm-a", "user-1"));
-
-                StatRepository repository = new StatRepository(em, MAX_HISTORY_ROWS);
-
-                assertTrue(repository.window("realm-a").isEmpty());
-
-                UserHistory history = repository.loadUserHistory("realm-a", "user-1");
-
-                assertEquals(0, history.loadedRows());
-                assertFalse(history.isTruncated());
-                assertEquals(0, history.observations(FeatureKey.IP_ADDRESS));
-        }
-
-        @Test
-        void exposesTheStoredWindow() {
-                persist(login("realm-a", "user-1"));
-                rebuild("realm-a", daysAgo(30), daysAgo(0));
-
-                StatWindow window = new StatRepository(em, MAX_HISTORY_ROWS)
-                                .window("realm-a")
-                                .orElseThrow();
-
-                assertEquals(daysAgo(30), window.start());
-                assertEquals(daysAgo(0), window.end());
-        }
-
-        @Test
-        void returnsAnEmptyWindowForARealmWithoutStatistics() {
-                assertTrue(new StatRepository(em, MAX_HISTORY_ROWS).window("realm-x").isEmpty());
-        }
-
-        @Test
         void includesLoginsExactlyAtTheWindowStart() {
                 persist(loginAt("realm-a", "user-1", NOW.minus(10, ChronoUnit.DAYS)));
 
@@ -150,11 +119,13 @@ class UserHistoryLoadTest extends PersistenceTestBase {
 
                 rebuild("realm-a", daysAgo(30), daysAgo(0));
 
-                StatRepository repository = new StatRepository(em, MAX_HISTORY_ROWS);
+                LoginHistoryReader historyReader = new LoginHistoryReader(em, MAX_HISTORY_ROWS);
+                GlobalStatsSnapshot snap = snapshot("realm-a", login("realm-a", "user-1").build());
+                StatWindow window = snap.window().orElseThrow();
 
-                assertEquals(1, repository.loadUserHistory("realm-a", "user-1").loadedRows());
-                assertEquals(2, repository.numGlobal("realm-a"));
-                assertEquals(2, repository.numUsers("realm-a"));
+                assertEquals(1, historyReader.loadUserHistory("realm-a", "user-1", window).loadedRows());
+                assertEquals(2, snap.numGlobal());
+                assertEquals(2, snap.numUsers());
         }
 
         @Test
@@ -221,23 +192,12 @@ class UserHistoryLoadTest extends PersistenceTestBase {
 
                 rebuild("realm-a", WIDE_START, WIDE_END);
 
-                StatRepository repository = new StatRepository(em, MAX_HISTORY_ROWS);
+                GlobalStatsSnapshot ip1Snap = snapshot("realm-a", login("realm-a", "u").ip("ip-1").build());
+                GlobalStatsSnapshot ip2Snap = snapshot("realm-a", login("realm-a", "u").ip("ip-2").build());
 
-                long ip1 = repository.nodeCount(
-                                "realm-a",
-                                StatEdge.IP_ADDRESS_MARGINAL,
-                                null,
-                                "ip-1");
-
-                long ip2 = repository.nodeCount(
-                                "realm-a",
-                                StatEdge.IP_ADDRESS_MARGINAL,
-                                null,
-                                "ip-2");
-
-                long observations = repository.globalObservations(
-                                "realm-a",
-                                FeatureKey.IP_ADDRESS);
+                long ip1 = ip1Snap.nodeCount(StatEdge.IP_ADDRESS_MARGINAL, StatEdge.ROOT, "ip-1");
+                long ip2 = ip2Snap.nodeCount(StatEdge.IP_ADDRESS_MARGINAL, StatEdge.ROOT, "ip-2");
+                long observations = ip1Snap.observations(FeatureKey.IP_ADDRESS);
 
                 assertEquals(2, ip1);
                 assertEquals(1, ip2);
@@ -254,10 +214,10 @@ class UserHistoryLoadTest extends PersistenceTestBase {
 
                 rebuild("realm-a", WIDE_START, WIDE_END);
 
-                StatRepository repository = new StatRepository(em, MAX_HISTORY_ROWS);
+                GlobalStatsSnapshot snap = snapshot("realm-a", login("realm-a", "u").ip("ip-1").build());
 
-                assertEquals(3, repository.numGlobal("realm-a"));
-                assertEquals(1, repository.globalObservations("realm-a", FeatureKey.IP_ADDRESS));
+                assertEquals(3, snap.numGlobal());
+                assertEquals(1, snap.observations(FeatureKey.IP_ADDRESS));
         }
 
         @Test
@@ -278,12 +238,13 @@ class UserHistoryLoadTest extends PersistenceTestBase {
 
                 rebuild("realm-a", WIDE_START, WIDE_END);
 
-                StatRepository repository = new StatRepository(em, MAX_HISTORY_ROWS);
+                GlobalStatsSnapshot snap = snapshot("realm-a",
+                                login("realm-a", "u").ip("ip-1").country("DE").asn("asn-1").build());
 
-                assertEquals(2, repository.globalObservations("realm-a", FeatureKey.IP_ADDRESS));
-                assertEquals(2, repository.globalObservations("realm-a", FeatureKey.IP_COUNTRY));
-                assertEquals(2, repository.globalObservations("realm-a", FeatureKey.IP_ASN));
-                assertEquals(3, repository.numGlobal("realm-a"));
+                assertEquals(2, snap.observations(FeatureKey.IP_ADDRESS));
+                assertEquals(2, snap.observations(FeatureKey.IP_COUNTRY));
+                assertEquals(2, snap.observations(FeatureKey.IP_ASN));
+                assertEquals(3, snap.numGlobal());
         }
 
         @Test
@@ -298,12 +259,11 @@ class UserHistoryLoadTest extends PersistenceTestBase {
 
                 rebuild("realm-a", daysAgo(30), daysAgo(0));
 
-                StatRepository repository = new StatRepository(em, MAX_HISTORY_ROWS);
+                GlobalStatsSnapshot snap = snapshot("realm-a",
+                                login("realm-a", "u").ip("inside").build());
 
-                assertEquals(1, repository.numGlobal("realm-a"));
-                assertEquals(1, repository.globalObservations(
-                                "realm-a",
-                                FeatureKey.IP_ADDRESS));
+                assertEquals(1, snap.numGlobal());
+                assertEquals(1, snap.observations(FeatureKey.IP_ADDRESS));
         }
 
         @Test
@@ -588,19 +548,25 @@ class UserHistoryLoadTest extends PersistenceTestBase {
                 seed("realm-a", "noise-user", 20_000);
                 rebuild("realm-a", WIDE_START, WIDE_END);
 
-                StatRepository repository = new StatRepository(em, MAX_HISTORY_ROWS);
+                LoginHistoryReader historyReader = new LoginHistoryReader(em, MAX_HISTORY_ROWS);
 
                 long start = System.nanoTime();
 
-                UserHistory history = repository.loadUserHistory(
+                UserHistory history = historyReader.loadUserHistory(
                                 "realm-a",
-                                "heavy-user");
+                                "heavy-user",
+                                new StatWindow(WIDE_START, WIDE_END));
 
                 long elapsedMs = (System.nanoTime() - start) / 1_000_000;
 
                 assertEquals(MAX_HISTORY_ROWS, history.loadedRows());
                 assertTrue(history.isTruncated());
                 assertTrue(elapsedMs < 5_000, "Expected load under 5000 ms, took " + elapsedMs + " ms");
+        }
+
+        private GlobalStatsSnapshot snapshot(String realmId, LoginContext context) {
+                return new GlobalStatsSnapshotLoader(em)
+                                .loadSnapshot(realmId, ReadSet.forLogin(context.features()));
         }
 
         private UserHistory history(String realmId, String userId) {
@@ -621,8 +587,8 @@ class UserHistoryLoadTest extends PersistenceTestBase {
 
                 rebuild(realmId, windowStart, windowEnd);
 
-                return new StatRepository(em, maxRows)
-                                .loadUserHistory(realmId, userId);
+                return new LoginHistoryReader(em, maxRows)
+                                .loadUserHistory(realmId, userId, new StatWindow(windowStart, windowEnd));
         }
 
         private void rebuild(

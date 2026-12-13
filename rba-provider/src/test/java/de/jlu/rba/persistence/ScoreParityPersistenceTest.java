@@ -47,7 +47,7 @@ class ScoreParityPersistenceTest extends PersistenceTestBase {
     }
 
     @Test
-    void scoresAreBitIdenticalAcrossRepositoryStatsAndSnapshotForNonTrivialMultiUserRealm() {
+    void scoresAreNonTrivialAcrossSnapshotForMultiUserRealm() {
         Instant baseTime = Instant.parse("2026-06-01T10:00:00Z");
 
         List<LoginContext> primaryUserContexts = seedUserContexts(
@@ -68,7 +68,7 @@ class ScoreParityPersistenceTest extends PersistenceTestBase {
         em.flush();
         em.clear();
 
-        StatRepository repository = new StatRepository(em, 100);
+        LoginHistoryReader historyReader = new LoginHistoryReader(em, 100);
         GlobalStatsSnapshotLoader snapshotLoader = new GlobalStatsSnapshotLoader(em);
         List<LoginContext> probes = buildProbes(primaryUserContexts, baseTime);
 
@@ -87,8 +87,7 @@ class ScoreParityPersistenceTest extends PersistenceTestBase {
         StatWindow snapshotWindow = snapshotsByProbe.get(probes.get(0)).window().orElseThrow();
         assertEquals(rebuildWindow, snapshotWindow);
 
-        UserHistory history = repository.loadUserHistory(REALM_ID, PRIMARY_USER_ID, snapshotWindow);
-        GlobalStats repoGlobalStats = new RepositoryGlobalStats(repository, REALM_ID);
+        UserHistory history = historyReader.loadUserHistory(REALM_ID, PRIMARY_USER_ID, snapshotWindow);
 
         List<NamedEngine> engines = List.of(
                 new NamedEngine(
@@ -107,18 +106,10 @@ class ScoreParityPersistenceTest extends PersistenceTestBase {
 
             for (LoginContext probe : probes) {
                 GlobalStatsSnapshot snapshot = snapshotsByProbe.get(probe);
-                double repoScore = engine.scorer().score(probe, history, repoGlobalStats);
-                double snapshotScore = engine.scorer().score(probe, history, snapshot);
+                double score = engine.scorer().score(probe, history, snapshot);
 
-                assertEquals(
-                        repoScore,
-                        snapshotScore,
-                        () -> "Score mismatch for engine=" + engine.label()
-                                + ", timestamp=" + probe.metadata().timestamp()
-                                + ", features=" + probe.features());
-
-                distinctScores.add(snapshotScore);
-                if (snapshotScore > 0.0d && snapshotScore < 1.0d) {
+                distinctScores.add(score);
+                if (score > 0.0d && score < 1.0d) {
                     hasInteriorScore = true;
                 }
             }

@@ -33,11 +33,11 @@ class PersistenceDifferentialTest extends PersistenceTestBase {
 
         new StatRebuilder(em, windowStart, windowEnd).rebuild(realmId);
 
-        StatRepository repository = new StatRepository(em, 100);
+        LoginHistoryReader historyReader = new LoginHistoryReader(em, 100);
         GlobalStatsSnapshotLoader loader = new GlobalStatsSnapshotLoader(em);
-        UserHistory history = repository.loadUserHistory(realmId, userId);
-        DifferentialTestFixture fixture = new DifferentialTestFixture();
         StatWindow expectedWindow = new StatWindow(windowStart, windowEnd);
+        UserHistory history = historyReader.loadUserHistory(realmId, userId, expectedWindow);
+        DifferentialTestFixture fixture = new DifferentialTestFixture();
 
         for (FeatureValues probe : probes) {
             ReadSet readSet = ReadSet.forLogin(probe);
@@ -75,9 +75,10 @@ class PersistenceDifferentialTest extends PersistenceTestBase {
         rebuilder.rebuild(realmA);
         rebuilder.rebuild(realmB);
 
-        StatRepository repository = new StatRepository(em, 100);
+        LoginHistoryReader historyReader = new LoginHistoryReader(em, 100);
         GlobalStatsSnapshotLoader loader = new GlobalStatsSnapshotLoader(em);
-        UserHistory historyA = repository.loadUserHistory(realmA, "user-a");
+        StatWindow window = new StatWindow(windowStart, windowEnd);
+        UserHistory historyA = historyReader.loadUserHistory(realmA, "user-a", window);
         DifferentialTestFixture fixture = new DifferentialTestFixture();
 
         for (FeatureValues probe : probesA) {

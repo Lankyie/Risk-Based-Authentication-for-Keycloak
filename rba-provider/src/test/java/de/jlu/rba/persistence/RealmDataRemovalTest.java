@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import de.jlu.rba.model.feature.LoginContext;
+import de.jlu.rba.model.stats.ReadSet;
 
 class RealmDataRemovalTest extends PersistenceTestBase {
 
@@ -17,172 +18,177 @@ class RealmDataRemovalTest extends PersistenceTestBase {
 
     private static final Instant WIDE_END = Instant.parse("2099-01-01T00:00:00Z");
 
-    @BeforeEach
-    void seedAndRebuild() {
-        LoginHistoryMapper mapper = new LoginHistoryMapper();
+        @BeforeEach
+        void seedAndRebuild() {
+                LoginHistoryMapper mapper = new LoginHistoryMapper();
 
-        for (LoginContext context : LoginContextFixtures.statFixtures()) {
+                for (LoginContext context : LoginContextFixtures.statFixtures()) {
 
-            em.persist(mapper.toEntity(context));
+                        em.persist(mapper.toEntity(context));
+                }
+
+                RbaLoginFailureEntity failureA = failure("realm-a", "user-1", 1_700_000_000_000L, "192.0.2.1");
+
+                RbaLoginFailureEntity failureB = failure("realm-b", "user-2", 1_700_000_000_001L, "192.0.2.2");
+
+                em.persist(failureA);
+                em.persist(failureB);
+
+                em.flush();
+
+                for (String realmId : List.of("realm-a", "realm-b")) {
+
+                        new StatRebuilder(
+                                        em,
+                                        WIDE_START,
+                                        WIDE_END)
+                                        .rebuild(realmId);
+                }
+
+                em.clear();
         }
 
-        RbaLoginFailureEntity failureA = failure("realm-a", "user-1", 1_700_000_000_000L, "192.0.2.1");
+        @Test
+        void shouldRemoveOnlyTheGivenRealm() {
+                new RbaDataCleaner(em)
+                                .deleteRealmData("realm-a");
 
-        RbaLoginFailureEntity failureB = failure("realm-b", "user-2", 1_700_000_000_001L, "192.0.2.2");
+                em.clear();
 
-        em.persist(failureA);
-        em.persist(failureB);
+                assertEquals(
+                                0L,
+                                countRows("RBA_LOGIN_HISTORY", "realm-a"));
 
-        em.flush();
+                assertEquals(
+                                0L,
+                                countRows("RBA_LOGIN_FAILURE", "realm-a"));
 
-        for (String realmId : List.of("realm-a", "realm-b")) {
+                assertEquals(
+                                0L,
+                                countRows("RBA_STAT_NODE", "realm-a"));
 
-            new StatRebuilder(
-                    em,
-                    WIDE_START,
-                    WIDE_END)
-                    .rebuild(realmId);
+                assertEquals(
+                                0L,
+                                countRows("RBA_STAT_PARENT", "realm-a"));
+
+                assertEquals(
+                                0L,
+                                countRows("RBA_STAT_GLOBAL", "realm-a"));
+
+                assertEquals(
+                                1L,
+                                countRows("RBA_LOGIN_HISTORY", "realm-b"));
+
+                assertEquals(
+                                1L,
+                                countRows("RBA_LOGIN_FAILURE", "realm-b"));
+
+                assertTrue(
+                                countRows("RBA_STAT_NODE", "realm-b") > 0);
+
+                assertTrue(
+                                countRows("RBA_STAT_PARENT", "realm-b") > 0);
+
+                assertEquals(
+                                1L,
+                                countRows("RBA_STAT_GLOBAL", "realm-b"));
         }
 
-        em.clear();
-    }
+        @Test
+        void shouldLeaveNoWindowBehindForTheRemovedRealm() {
+                new RbaDataCleaner(em)
+                                .deleteRealmData("realm-a");
 
-    @Test
-    void shouldRemoveOnlyTheGivenRealm() {
-        new RbaDataCleaner(em)
-                .deleteRealmData("realm-a");
+                em.clear();
 
-        em.clear();
+                ReadSet readSet = ReadSet.forLogin(
+                                LoginContextFixtures.allUnresolved("realm-a", "user-1").features());
+                GlobalStatsSnapshotLoader loader = new GlobalStatsSnapshotLoader(em);
 
-        assertEquals(
-                0L,
-                countRows("RBA_LOGIN_HISTORY", "realm-a"));
+                assertTrue(
+                                loader.loadSnapshot("realm-a", readSet)
+                                                .window()
+                                                .isEmpty());
 
-        assertEquals(
-                0L,
-                countRows("RBA_LOGIN_FAILURE", "realm-a"));
+                assertTrue(
+                                loader.loadSnapshot("realm-b", readSet)
+                                                .window()
+                                                .isPresent());
+        }
 
-        assertEquals(
-                0L,
-                countRows("RBA_STAT_NODE", "realm-a"));
+        @Test
+        void shouldRemoveFailuresWhenUserIsRemoved() {
+                new RbaDataCleaner(em)
+                                .deleteUserHistory("realm-a", "user-1");
 
-        assertEquals(
-                0L,
-                countRows("RBA_STAT_PARENT", "realm-a"));
+                em.clear();
 
-        assertEquals(
-                0L,
-                countRows("RBA_STAT_GLOBAL", "realm-a"));
+                assertEquals(
+                                0L,
+                                countRowsForUser(
+                                                "RBA_LOGIN_HISTORY",
+                                                "realm-a",
+                                                "user-1"));
 
-        assertEquals(
-                1L,
-                countRows("RBA_LOGIN_HISTORY", "realm-b"));
+                assertEquals(
+                                0L,
+                                countRowsForUser(
+                                                "RBA_LOGIN_FAILURE",
+                                                "realm-a",
+                                                "user-1"));
 
-        assertEquals(
-                1L,
-                countRows("RBA_LOGIN_FAILURE", "realm-b"));
+                assertEquals(
+                                1L,
+                                countRowsForUser(
+                                                "RBA_LOGIN_FAILURE",
+                                                "realm-b",
+                                                "user-2"));
+        }
 
-        assertTrue(
-                countRows("RBA_STAT_NODE", "realm-b") > 0);
+        private RbaLoginFailureEntity failure(
+                        String realmId,
+                        String userId,
+                        long timestamp,
+                        String ipAddress) {
 
-        assertTrue(
-                countRows("RBA_STAT_PARENT", "realm-b") > 0);
+                RbaLoginFailureEntity entity = new RbaLoginFailureEntity();
 
-        assertEquals(
-                1L,
-                countRows("RBA_STAT_GLOBAL", "realm-b"));
-    }
+                entity.setId(java.util.UUID.randomUUID().toString());
+                entity.setRealmId(realmId);
+                entity.setUserId(userId);
+                entity.setTimestamp(timestamp);
+                entity.setIpAddress(ipAddress);
 
-    @Test
-    void shouldLeaveNoWindowBehindForTheRemovedRealm() {
-        new RbaDataCleaner(em)
-                .deleteRealmData("realm-a");
+                return entity;
+        }
 
-        em.clear();
+        private long countRows(
+                        String table,
+                        String realmId) {
 
-        assertTrue(
-                new StatRepository(em, 500)
-                        .window("realm-a")
-                        .isEmpty());
+                Object result = em.createNativeQuery(
+                                "SELECT COUNT(*) FROM " + table
+                                                + " WHERE REALM_ID = :realmId")
+                                .setParameter("realmId", realmId)
+                                .getSingleResult();
 
-        assertTrue(
-                new StatRepository(em, 500)
-                        .window("realm-b")
-                        .isPresent());
-    }
+                return ((Number) result).longValue();
+        }
 
-    @Test
-    void shouldRemoveFailuresWhenUserIsRemoved() {
-        new RbaDataCleaner(em)
-                .deleteUserHistory("realm-a", "user-1");
+        private long countRowsForUser(
+                        String table,
+                        String realmId,
+                        String userId) {
 
-        em.clear();
+                Object result = em.createNativeQuery(
+                                "SELECT COUNT(*) FROM " + table
+                                                + " WHERE REALM_ID = :realmId"
+                                                + " AND USER_ID = :userId")
+                                .setParameter("realmId", realmId)
+                                .setParameter("userId", userId)
+                                .getSingleResult();
 
-        assertEquals(
-                0L,
-                countRowsForUser(
-                        "RBA_LOGIN_HISTORY",
-                        "realm-a",
-                        "user-1"));
+                return ((Number) result).longValue();
+        }
 
-        assertEquals(
-                0L,
-                countRowsForUser(
-                        "RBA_LOGIN_FAILURE",
-                        "realm-a",
-                        "user-1"));
-
-        assertEquals(
-                1L,
-                countRowsForUser(
-                        "RBA_LOGIN_FAILURE",
-                        "realm-b",
-                        "user-2"));
-    }
-
-    private RbaLoginFailureEntity failure(
-            String realmId,
-            String userId,
-            long timestamp,
-            String ipAddress) {
-
-        RbaLoginFailureEntity entity = new RbaLoginFailureEntity();
-
-        entity.setId(java.util.UUID.randomUUID().toString());
-        entity.setRealmId(realmId);
-        entity.setUserId(userId);
-        entity.setTimestamp(timestamp);
-        entity.setIpAddress(ipAddress);
-
-        return entity;
-    }
-
-    private long countRows(
-            String table,
-            String realmId) {
-
-        Object result = em.createNativeQuery(
-                "SELECT COUNT(*) FROM " + table
-                        + " WHERE REALM_ID = :realmId")
-                .setParameter("realmId", realmId)
-                .getSingleResult();
-
-        return ((Number) result).longValue();
-    }
-
-    private long countRowsForUser(
-            String table,
-            String realmId,
-            String userId) {
-
-        Object result = em.createNativeQuery(
-                "SELECT COUNT(*) FROM " + table
-                        + " WHERE REALM_ID = :realmId"
-                        + " AND USER_ID = :userId")
-                .setParameter("realmId", realmId)
-                .setParameter("userId", userId)
-                .getSingleResult();
-
-        return ((Number) result).longValue();
-    }
 }
