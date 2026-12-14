@@ -30,10 +30,12 @@ public class GeoIpComponent implements RiskSourceComponent {
         this.asnMtime = asnFile == null ? 0L : asnFile.lastModified();
     }
 
+    @Override
     public boolean isAvailable() {
         return geoIpService != null;
     }
 
+    @Override
     public RiskSource source() {
         return RiskSource.GEOIP;
     }

@@ -179,11 +179,11 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
                 new ScoringModel(new SimpleRiskEngine(weightings), readTofuThresholds(config)));
 
         logger.infof(
-                "RBA initialized: model=%s, mfa-threshold=%.3f, reject-threshold=%.3f, reject-activated=%s, rtt-enabled=%s, tofu-mode=%s, tofu-threshold=%d, max-history-rows=%d, geoip-reload-interval-minutes=%d",
+                "RBA initialized: model=%s, mfa-threshold=%.3f, reject-threshold=%.3f, reject-activated=%s, rtt-enabled=%s, tofu-mode=%s, tofu-threshold=%d, tofu-risk-threshold-mfa=%.3f, max-history-rows=%d, geoip-reload-interval-minutes=%d, geoip-country-db=%s, geoip-asn-db=%s",
                 engine.modelId(), scoringModel.thresholds().mfaThreshold(), scoringModel.thresholds().rejectThreshold(),
-                scoringModel.thresholds().rejectThresholdEnabled(), rttEnabled, tofuMode, tofuThreshold, maxHistoryRows,
-                geoIpReloadIntervalMinutes);
-
+                scoringModel.thresholds().rejectThresholdEnabled(), rttEnabled, tofuMode, tofuThreshold,
+                tofuPolicy.scoringModel().thresholds().mfaThreshold(), maxHistoryRows,
+                geoIpReloadIntervalMinutes, countryFile.getPath(), asnFile.getPath());
     }
 
     @Override
