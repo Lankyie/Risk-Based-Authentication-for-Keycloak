@@ -241,6 +241,9 @@ Below about 500 users the score collapses for every login, regardless of risk. A
 **3. Transferability has not been demonstrated, and cannot be measured in production.** Recalibration needs labelled attacks. Production traffic has none. The thresholds sit behind the network and can move a shifted distribution, not repair it.
 *What to do:* if you need a model fitted to your population, that requires labelled data and new training. Until then, use EXTEND.
 
+**4. The model is public, and a neural network is not monotone in its inputs.** EXTEND always scores less conspicuous values lower. A network can have pockets: input combinations that score lower than more suspicious ones. With the weights public, an attacker can search for such pockets offline, without login attempts. The victim's own history stays unknown to them, but the realm-wide likelihoods of common browsers, systems and countries are easy to estimate.
+*What to do:* do not treat a low FNN score as stronger evidence than a low EXTEND score. Where that matters, use EXTEND.
+
 With `rba-model=FNN` the extension loads the bundled model at startup and logs a warning. There is no setting for another model file, and a corrupt bundled model stops the server from starting, unless further code was altered. Every decision the network computed carries the event detail `rba-model=FNN fnn-rba-rotter-2025@<artefact hash>`.
 
 ## New users (TOFU)
