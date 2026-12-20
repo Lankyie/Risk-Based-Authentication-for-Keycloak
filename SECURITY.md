@@ -11,7 +11,7 @@ Do not report vulnerabilities in public issues, discussions or pull requests. Re
 - or by email to rba-security@proton.me
 
 Send one vulnerability per report and include:
-- the commit and the Keycloak version
+- the extension version from the startup line `RBA initialized: version=…`, or the commit, and the Keycloak version
 - the configuration: engine, TOFU mode, RTT on or off, reverse proxy setup
 - the steps to reproduce and the expected impact
 

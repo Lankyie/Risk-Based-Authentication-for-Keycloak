@@ -61,7 +61,7 @@ The factories are registered in `META-INF/services`. The JAR also ships the scri
 
 Keycloak calls `init` on every provider factory and then `postInit`. During startup Liquibase applies the extension's changelog. Once the database is migrated, Keycloak publishes a `PostMigrationEvent`.
 
-- **`rba-authenticator`, `init`.** Reads and validates its server-wide configuration and builds the long-lived components: the User-Agent parser, the GeoIP readers with both files loaded into memory, the configured engine and a SIMPLE engine for the TOFU phase. With `rba-model=FNN` it loads and checks the bundled FNN model and logs a warning. It also warns when `rtt-enabled=true` meets an engine that does not use RTT. It logs one line `RBA initialized: …` with the effective configuration.
+- **`rba-authenticator`, `init`.** Reads and validates its server-wide configuration and builds the long-lived components: the User-Agent parser, the GeoIP readers with both files loaded into memory, the configured engine and a SIMPLE engine for the TOFU phase. With `rba-model=FNN` it loads and checks the bundled FNN model and logs a warning. It also warns when `rtt-enabled=true` meets an engine that does not use RTT. It logs one line `RBA initialized: …` with the version and the effective configuration.
 - **`rba-authenticator`, `postInit`.** Registers `rba-geoip-reload` on the node's timer and runs it once.
 - **`rba-entity-provider`, `init`.** Reads and validates the statistics window, the intervals and the retention period. Logs `RBA configuration: …`.
 - **`rba-entity-provider`, `postInit`.** Registers a listener for Keycloak's model events.

@@ -131,6 +131,17 @@
         <resources>
             <resource>
                 <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+                <excludes>
+                    <exclude>de/jlu/rba/rba-version.properties</exclude>
+                </excludes>
+            </resource>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+                <includes>
+                    <include>de/jlu/rba/rba-version.properties</include>
+                </includes>
             </resource>
             <resource>
                 <directory>${project.basedir}/..</directory>

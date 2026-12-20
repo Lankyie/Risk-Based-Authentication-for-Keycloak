@@ -78,7 +78,7 @@ The script builds the JAR, copies it to `keycloak/providers/` and starts the sta
      - ./geoip-data:/opt/keycloak/data/geoip:ro
    ```
 
-   No `--spi-…` option is required. Without options the extension uses engine EXTEND, asks for a second factor from a score of 0.5 and never denies ([Configuration](#configuration)). The startup log shows `RBA GeoIpService successfully initialized.` and one line `RBA initialized: …` with the effective settings.
+   No `--spi-…` option is required. Without options the extension uses engine EXTEND, asks for a second factor from a score of 0.5 and never denies ([Configuration](#configuration)). The startup log shows `RBA GeoIpService successfully initialized.` and one line `RBA initialized: …` with the version and the effective settings.
 
 3. Set up the realm in the Admin Console:
    1. Enable the event listener `rba-history-writer` (**Realm settings**, **Events**). Keep the existing listeners.
