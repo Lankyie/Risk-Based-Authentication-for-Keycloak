@@ -61,13 +61,14 @@ For the extension architecture, see [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Quick start
 Test realm setup with default settings. For production, see [Installation](#installation).
 
-Steps 1 and 2 add the extension to an existing Keycloak. To try it with the reference setup of this repository instead (PostgreSQL, `geoipupdate` and Keycloak in Docker Compose), you need Docker with Compose and JDK 21. Copy `.env.example` to `.env`, set the passwords and your MaxMind account ID and license key ([GeoIP Databases](#geoip-databases)), then build and start:
+Steps 1 and 2 add the extension to an existing Keycloak. To try it with the reference setup of this repository instead (PostgreSQL, `geoipupdate` and Keycloak in Docker Compose), you need Docker with Compose and JDK 21. Copy `.env.example` to `.env`, set the passwords and your MaxMind account ID and license key ([GeoIP Databases](#geoip-databases)), then create the database directory, build and start:
 
 ```shell
+mkdir -p geoip-data
 ./deploy.sh
 ```
 
-The script builds the JAR, copies it to `keycloak/providers/` and starts the stack. `geoipupdate` downloads the databases into `geoip-data/`. The Admin Console is then at `http://localhost:8082/admin`. Log in with `KC_BOOTSTRAP_ADMIN_USERNAME` and `KC_BOOTSTRAP_ADMIN_PASSWORD` from `.env`. This admin is temporary: create a permanent one. Continue with step 3.
+The script builds the JAR, copies it to `keycloak/providers/` and starts the stack. `geoipupdate` downloads the databases into `geoip-data/`. If the directory does not exist, Docker creates it owned by `root`, and placing database files there by hand needs `root`. The Admin Console is then at `http://localhost:8082/admin`. Log in with `KC_BOOTSTRAP_ADMIN_USERNAME` and `KC_BOOTSTRAP_ADMIN_PASSWORD` from `.env`. This admin is temporary: create a permanent one. Continue with step 3.
 
 1. Download `risk-based-authentication-<version>.jar` from the [latest release](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak-/releases/latest) and the GeoIP databases ([GeoIP Databases](#geoip-databases)). To build the JAR yourself, see [Build](#build).
 2. Mount the JAR into `/opt/keycloak/providers/` and the databases into `/opt/keycloak/data/geoip/`, as in the reference setup (`docker-compose.yml`):
@@ -190,7 +191,7 @@ Each item corresponds to a failure that is otherwise invisible.
 
 | # | Check | Expected |
 |---|---|---|
-| 1 | Startup log | `RBA GeoIpService successfully initialized.` and `RBA UserAgentAnalyzer successfully initialized.`, no `failed to initialize` |
+| 1 | Startup log | `RBA GeoIpService successfully initialized.` and `RBA UserAgentAnalyzer successfully initialized.`, no `failed to initialize`. Six WARN lines `KC-SERVICES0047: … is implementing the internal SPI …`, one per provider of the extension, are expected |
 | 2 | Database | Tables `rba_login_history`, `rba_login_failure`, `rba_stat_node`, `rba_stat_parent`, `rba_stat_global` exist |
 | 3 | Realm event listeners | `rba-history-writer` is listed |
 | 4 | Test login, then a second client in the same browser session | Exactly one new row in `rba_login_history`. The SSO login adds none |
