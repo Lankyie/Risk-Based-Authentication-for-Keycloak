@@ -35,7 +35,7 @@ public class RbaRttPrepareAuthenticator implements Authenticator {
 
             context.form().addScript(scriptUrl);
         } catch (Exception e) {
-            logger.warn("RBA: failed to prepare RTT script.", e);
+            logger.warn("RBA RTT failed to prepare script.", e);
         }
 
         context.success();

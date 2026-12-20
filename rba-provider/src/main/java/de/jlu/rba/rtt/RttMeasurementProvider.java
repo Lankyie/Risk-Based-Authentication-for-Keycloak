@@ -41,7 +41,7 @@ public class RttMeasurementProvider {
             SingleUseObjectProvider store = context.getSession().singleUseObjects();
             raw = store.remove(RttConstants.STATE_KEY_PREFIX + nonce);
         } catch (RuntimeException e) {
-            logger.errorf("RBA RTT: RTT store remove failed (exception=%s, cause=%s)", e.getClass().getName(),
+            logger.errorf("RBA RTT store remove failed (exception=%s, cause=%s)", e.getClass().getName(),
                     causeType(e));
             gate.record(RiskSource.RTT_STORE, "RBA RTT: RTT store remove failed: " + e.getClass().getSimpleName());
             return RttMeasurement.sentinel(RttReason.STORE_UNAVAILABLE);

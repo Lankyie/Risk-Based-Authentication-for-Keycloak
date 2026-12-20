@@ -63,7 +63,7 @@ public class StatRebuildTask implements ScheduledTask {
 
                 if (age < freshnessThresholdMs) {
                     logger.debugf(
-                            "Skipping RBA statistics rebuild for realm %s: aggregate is fresh (age: %d ms, threshold: %d ms).",
+                            "RBA Stats skipping statistics rebuild for realm %s: aggregate is fresh (age: %d ms, threshold: %d ms).",
                             realmId, age, freshnessThresholdMs);
                     continue;
                 }
@@ -74,14 +74,14 @@ public class StatRebuildTask implements ScheduledTask {
                     long start = System.currentTimeMillis();
                     new StatRebuilder(s.getProvider(JpaConnectionProvider.class).getEntityManager(), windowStart,
                             windowEnd).rebuild(realmId);
-                    logger.debugf("RBA statistics rebuilt for realm %s in %d ms.", realmId,
+                    logger.debugf("RBA Statistics rebuilt for realm %s in %d ms.", realmId,
                             System.currentTimeMillis() - start);
                 });
 
                 rebuiltAnyRealm = true;
 
             } catch (RuntimeException e) {
-                logger.errorf(e, "RBA statistics rebuild failed for realm %s, continuing", realmId);
+                logger.errorf(e, "RBA Statistics rebuild failed for realm %s, continuing", realmId);
             }
         }
 
@@ -105,7 +105,7 @@ public class StatRebuildTask implements ScheduledTask {
             Number val = (Number) results.get(0);
             return Optional.of(val.longValue());
         } catch (Exception e) {
-            logger.warnf(e, "could not read WINDOW_END for realm %s", realmId);
+            logger.warnf(e, "RBA Stats could not read WINDOW_END for realm %s", realmId);
         }
         return Optional.empty();
     }
@@ -119,11 +119,11 @@ public class StatRebuildTask implements ScheduledTask {
         try {
             vacuumThread.join(VACUUM_JOIN_TIMEOUT_MS);
             if (vacuumThread.isAlive()) {
-                logger.warnf("RBA statistics Vacuum (ANALYZE) did not finish within %d ms, continuing without waiting.", VACUUM_JOIN_TIMEOUT_MS);
+                logger.warnf("RBA Statistics Vacuum (ANALYZE) did not finish within %d ms, continuing without waiting.", VACUUM_JOIN_TIMEOUT_MS);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            logger.warn("RBA statistics Vacuum (ANALYZE) interrupted.", e);
+            logger.warn("RBA Statistics Vacuum (ANALYZE) interrupted.", e);
         }
     }
 
@@ -135,7 +135,7 @@ public class StatRebuildTask implements ScheduledTask {
             String databaseProduct = metadata.getDatabaseProductName();
 
             if (!"PostgreSQL".equalsIgnoreCase(databaseProduct)) {
-                logger.debugf("Skipping RBA statistics Vacuum: unsupported database product %s", databaseProduct);
+                logger.debugf("RBA Stats skipping statistics Vacuum: unsupported database product %s", databaseProduct);
                 return;
             }
 
@@ -150,7 +150,7 @@ public class StatRebuildTask implements ScheduledTask {
             }
 
         } catch (SQLException e) {
-            logger.warn("RBA statistics Vacuum (ANALYZE) failed, continuing without vacuum", e);
+            logger.warn("RBA Statistics Vacuum (ANALYZE) failed, continuing without vacuum", e);
         }
     }
 }

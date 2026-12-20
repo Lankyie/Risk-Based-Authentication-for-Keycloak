@@ -64,9 +64,9 @@ public class GeoIpComponent implements RiskSourceComponent {
             geoIpService = GeoIpService.open(countryFile, asnFile);
             countryMtime = newCountryMtime;
             asnMtime = newAsnMtime;
-            logger.info("GeoIP databases reloaded.");
+            logger.info("RBA GeoIP databases reloaded.");
         } catch (IOException | RuntimeException e) {
-            logger.error("GeoIP reload failed, keeping previous databases.", e);
+            logger.error("RBA GeoIP reload failed, keeping previous databases.", e);
         }
     }
 

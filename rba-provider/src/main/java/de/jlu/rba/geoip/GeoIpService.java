@@ -51,7 +51,7 @@ public class GeoIpService implements AutoCloseable {
             try {
                 reader.close();
             } catch (IOException e) {
-                logger.debug("Failed to close Datatbasereader during cleanup.", e);
+                logger.debug("RBA GeoIP failed to close Databasereader during cleanup.", e);
             }
         }
     }
@@ -96,7 +96,7 @@ public class GeoIpService implements AutoCloseable {
                 asnReader.close();
             }
         } catch (IOException e) {
-            logger.debug("Error while closing GeoIP database readers", e);
+            logger.debug("RBA GeoIP error while closing database readers", e);
         }
     }
 }

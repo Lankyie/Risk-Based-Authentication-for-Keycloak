@@ -50,25 +50,29 @@ public class RbaModelEventListener implements ProviderEventListener {
     }
 
     private void setupScheduledTasks(KeycloakSessionFactory factory) {
-        ClusterAwareScheduledTaskRunner rebuildRunner = new ClusterAwareScheduledTaskRunner(factory, new StatRebuildTask(lookbackDays, rebuildIntervalMs), rebuildIntervalMs);
-        ClusterAwareScheduledTaskRunner retentionRunner = new ClusterAwareScheduledTaskRunner(factory, new HistoryRetentionTask(retentionDays), retentionIntervalMs);
+        ClusterAwareScheduledTaskRunner rebuildRunner = new ClusterAwareScheduledTaskRunner(factory,
+                new StatRebuildTask(lookbackDays, rebuildIntervalMs), rebuildIntervalMs);
+        ClusterAwareScheduledTaskRunner retentionRunner = new ClusterAwareScheduledTaskRunner(factory,
+                new HistoryRetentionTask(retentionDays), retentionIntervalMs);
 
-            rebuildRunner.run();
-            retentionRunner.run();
+        rebuildRunner.run();
+        retentionRunner.run();
 
         KeycloakModelUtils.runJobInTransaction(factory, session -> {
             TimerProvider timer = session.getProvider(TimerProvider.class);
 
             timer.schedule(rebuildRunner, rebuildIntervalMs, REBUILD_TASK_NAME);
             timer.schedule(retentionRunner, retentionIntervalMs, RETENTION_TASK_NAME);
-            logger.infof("RBA: scheduled statistics rebuild every %d ms and history retention every %d ms.", rebuildIntervalMs, retentionIntervalMs);
+            logger.infof(
+                    "RBA Stats / History scheduled statistics rebuild every %d ms and history retention every %d ms.",
+                    rebuildIntervalMs, retentionIntervalMs);
         });
     }
 
     private void handleRealmRemoved(RealmModel.RealmRemovedEvent event) {
         KeycloakSession session = event.getKeycloakSession();
         String realmId = event.getRealm().getId();
-        logger.infof("Handling RealmRemovedEvent for realm %s", realmId);
+        logger.infof("RBA History handling RealmRemovedEvent for realm %s", realmId);
 
         EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
         RbaDataCleaner cleaner = new RbaDataCleaner(em);
@@ -84,7 +88,7 @@ public class RbaModelEventListener implements ProviderEventListener {
             return;
         }
 
-        logger.infof("Handling UserRemovedEvent for user %s in realm %s", user.getId(), realm.getId());
+        logger.infof("RBA History handling UserRemovedEvent for user %s in realm %s", user.getId(), realm.getId());
 
         EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
         RbaDataCleaner cleaner = new RbaDataCleaner(em);

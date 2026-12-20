@@ -47,7 +47,8 @@ public class LoginHistoryMapper {
 
     private String fitOrSentinel(String value, String label, int maxLength) {
         if (value != null && value.length() > maxLength) {
-            logger.warnf("RBA: %s exceeds its declared length (%d > %d), storing sentinel.", label, value.length(),
+            logger.warnf("RBA History %s exceeds its declared length (%d > %d), storing sentinel.", label,
+                    value.length(),
                     maxLength);
             return FeatureValues.UNRESOLVED;
         }

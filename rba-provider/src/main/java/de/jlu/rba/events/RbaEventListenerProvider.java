@@ -56,7 +56,8 @@ public class RbaEventListenerProvider implements EventListenerProvider {
 
         String encoded = userSession.getNote(FEATURES_NOTE);
         if (encoded == null || encoded.isEmpty()) {
-            logger.debugf("No RBA note on login event for user %s, skipping history append.", event.getUserId());
+            logger.debugf("RBA History no note on login event for user %s, skipping history append.",
+                    event.getUserId());
             return;
         }
 
@@ -74,7 +75,7 @@ public class RbaEventListenerProvider implements EventListenerProvider {
             userSession.removeNote(FEATURES_NOTE);
 
         } catch (RuntimeException e) {
-            logger.error("Failed to append RBA login history.", e);
+            logger.error("RBA History failed to append login history.", e);
         }
     }
 
@@ -83,11 +84,12 @@ public class RbaEventListenerProvider implements EventListenerProvider {
         String userId = event.getUserId();
 
         if (RbaErrorCodes.isRbaError(event.getError())) {
-            logger.debugf("Skipping RBA login failure record for realm=%s user=%s error=%s.", realmId, userId, event.getError());
+            logger.debugf("RBA History skipping RBA login failure record for realm=%s user=%s error=%s.", realmId,
+                    userId, event.getError());
             return;
         }
         if (realmId == null || realmId.isBlank() || userId == null || userId.isBlank()) {
-            logger.debugf("Skipping RBA login failure without realm/user identity.");
+            logger.debugf("RBA History skipping RBA login failure without realm/user identity.");
             return;
         }
 
@@ -97,7 +99,7 @@ public class RbaEventListenerProvider implements EventListenerProvider {
             EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
             new LoginFailureWriter(em).append(realmId, userId, event.getTime(), ipAddress);
         } catch (RuntimeException e) {
-            logger.error("Failed to append RBA login failure.", e);
+            logger.error("RBA History failed to append login failure.", e);
         }
     }
 

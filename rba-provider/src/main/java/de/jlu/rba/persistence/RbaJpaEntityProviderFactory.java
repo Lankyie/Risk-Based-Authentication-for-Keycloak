@@ -62,10 +62,11 @@ public class RbaJpaEntityProviderFactory implements JpaEntityProviderFactory {
 
         if (rebuildIntervalMs > windowMs / 10) {
             logger.warnf(
-                    "RBA: rebuild interval (%d min) is large relative to the statistics window (%d days). Aggregates will be noticeably stale.",
+                    "RBA Stats rebuild interval (%d min) is large relative to the statistics window (%d days). Aggregates will be noticeably stale.",
                     rebuildIntervalMinutes, lookbackDays);
         } else if (rebuildIntervalMinutes < MIN_REBUILD_INTERVAL_MINUTES) {
-            logger.warnf("RBA: rebuild interval (%d min) is very small. Frequent rebuilds may cause database churn.",
+            logger.warnf(
+                    "RBA Stats rebuild interval (%d min) is very small. Frequent rebuilds may cause database churn.",
                     rebuildIntervalMinutes);
         }
 
@@ -111,7 +112,7 @@ public class RbaJpaEntityProviderFactory implements JpaEntityProviderFactory {
 
         this.modelEventListener = null;
         this.sessionFactory = null;
-        
+
         if (factory != null && listener != null) {
             factory.unregister(listener);
         }

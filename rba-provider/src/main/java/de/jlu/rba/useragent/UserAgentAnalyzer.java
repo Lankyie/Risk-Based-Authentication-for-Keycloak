@@ -63,7 +63,7 @@ public class UserAgentAnalyzer {
         }
 
         if (family.length() <= maxLength) {
-            logger.debugf("Version dropped for %s: %d > %d", family, full.length(), maxLength);
+            logger.debugf("RBA UserAgent version dropped for %s: %d > %d", family, full.length(), maxLength);
             return family;
         }
 

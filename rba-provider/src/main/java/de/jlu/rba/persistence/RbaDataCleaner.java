@@ -23,7 +23,7 @@ public class RbaDataCleaner {
             int deleted = em.createNativeQuery("DELETE FROM " + table + " WHERE REALM_ID = :realmId")
                     .setParameter("realmId", realmId)
                     .executeUpdate();
-            logger.debugf("Removed %d rows from %s for realm %s", deleted, table, realmId);
+            logger.debugf("RBA History removed %d rows from %s for realm %s", deleted, table, realmId);
         }
     }
 
@@ -40,7 +40,7 @@ public class RbaDataCleaner {
                 .setParameter("userId", userId)
                 .executeUpdate();
 
-        logger.debugf("Removed %d history entries and %d login failures for user %s in realm %s", deleted,
+        logger.debugf("RBA History removed %d history entries and %d login failures for user %s in realm %s", deleted,
                 deletedFailures, userId, realmId);
 
     }
@@ -72,7 +72,7 @@ public class RbaDataCleaner {
                     .executeUpdate();
         }
 
-        logger.debugf("Batch deleted expired entries from realm %s (history=%d, cutoff=%d)",
+        logger.debugf("RBA History batch deleted expired entries from realm %s (history=%d, cutoff=%d)",
                 realmId, deletedHistory, cutoffTs);
         return deletedHistory;
     }
@@ -100,7 +100,8 @@ public class RbaDataCleaner {
                     .executeUpdate();
         }
 
-        logger.debugf("Batch deleted expired (failed login) entries from realm %s (failure history=%d, cutoff=%d)",
+        logger.debugf(
+                "RBA History batch deleted expired (failed login) entries from realm %s (failure history=%d, cutoff=%d)",
                 realmId, deletedFailures, cutoffTs);
         return deletedFailures;
     }

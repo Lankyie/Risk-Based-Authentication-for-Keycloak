@@ -78,7 +78,7 @@ The script builds the JAR, copies it to `keycloak/providers/` and starts the sta
      - ./geoip-data:/opt/keycloak/data/geoip:ro
    ```
 
-   No `--spi-…` option is required. Without options the extension uses engine EXTEND, asks for a second factor from a score of 0.5 and never denies ([Configuration](#configuration)). The startup log shows `GeoIpService successfully initialized.` and one line `RBA initialized: …` with the effective settings.
+   No `--spi-…` option is required. Without options the extension uses engine EXTEND, asks for a second factor from a score of 0.5 and never denies ([Configuration](#configuration)). The startup log shows `RBA GeoIpService successfully initialized.` and one line `RBA initialized: …` with the effective settings.
 
 3. Set up the realm in the Admin Console:
    1. Enable the event listener `rba-history-writer` (**Realm settings**, **Events**). Keep the existing listeners.
@@ -152,8 +152,8 @@ Each step fails silently when missed.
 
 | # | Step | How to verify | If missed |
 |---|---|---|---|
-| 1 | GeoIP databases mounted | Startup log: `GeoIpService successfully initialized.` | Every login escalated: second factor or denial |
-| 2 | Event listener `rba-history-writer` enabled for the realm | History row after login ([Quick start](#quick-start), step 4) | No history is written, scoring has no data. Logged once per realm and node: `RBA history writer listener 'rba-history-writer' is not configured for realm …` |
+| 1 | GeoIP databases mounted | Startup log: `RBA GeoIpService successfully initialized.` | Every login escalated: second factor or denial |
+| 2 | Event listener `rba-history-writer` enabled for the realm | History row after login ([Quick start](#quick-start), step 4) | No history is written, scoring has no data. Logged once per realm and node: `RBA History writer listener 'rba-history-writer' is not configured for realm …` |
 | 3 | Own copy of the browser flow bound | The realm's browser flow is the copy | No scoring |
 | 4 | `Risk-based Authentication` in the forms sub-flow after the password form, **Required** | History row after login | No scoring. As *Alternative*, the step is skipped |
 | 5 | No **Required** execution at the top level of the flow | No `REQUIRED and ALTERNATIVE elements at same level!` in the log | Cookie SSO disabled. With the RBA step at the top level, every login fails |
@@ -190,7 +190,7 @@ Each item corresponds to a failure that is otherwise invisible.
 
 | # | Check | Expected |
 |---|---|---|
-| 1 | Startup log | `GeoIpService successfully initialized.` and `UserAgentAnalyzer successfully initialized.`, no `Failed to initialize` |
+| 1 | Startup log | `RBA GeoIpService successfully initialized.` and `RBA UserAgentAnalyzer successfully initialized.`, no `failed to initialize` |
 | 2 | Database | Tables `rba_login_history`, `rba_login_failure`, `rba_stat_node`, `rba_stat_parent`, `rba_stat_global` exist |
 | 3 | Realm event listeners | `rba-history-writer` is listed |
 | 4 | Test login, then a second client in the same browser session | Exactly one new row in `rba_login_history`. The SSO login adds none |
@@ -316,12 +316,12 @@ Two failure classes exist:
 
 | What fails | Result for the login | How to recognise it |
 |---|---|---|
-| GeoIP files missing or unreadable, GeoIP lookup I/O error, User-Agent analysis error, database error while loading history or statistics | User with OTP: second factor. User without OTP: denied, not counted towards brute-force protection. No history row | `rba-outcome=SOURCE_UNAVAILABLE` or `LOGIN_ERROR` with `rba_source_unavailable`. `ERROR`: `RBA stats failure …` or `RBA GeoIP failure …` (throttled, see below), `UserAgent analysis failure`. Startup: `Failed to initialize GeoIpService. GeoIP lookup will be disabled.` |
-| RTT store (only with `rtt-enabled=true`) | As above, only for logins with a measurement | `ERROR`: `RBA RTT: RTT store remove failed …` |
+| GeoIP files missing or unreadable, GeoIP lookup I/O error, User-Agent analysis error, database error while loading history or statistics | User with OTP: second factor. User without OTP: denied, not counted towards brute-force protection. No history row | `rba-outcome=SOURCE_UNAVAILABLE` or `LOGIN_ERROR` with `rba_source_unavailable`. `ERROR`: `RBA stats failure …` or `RBA GeoIP failure …` (throttled, see below), `RBA UserAgent analysis failure`. Startup: `RBA GeoIP failed to initialize GeoIpService. GeoIP lookup will be disabled.` |
+| RTT store (only with `rtt-enabled=true`) | As above, only for logins with a measurement | `ERROR`: `RBA RTT store remove failed …` |
 | Engine error | `MFA` | `rba-outcome=SCORING_FAILED` with `rba-model`, `ERROR` in the log |
-| Statistics inconsistent | `MFA` | `rba-outcome=SCORING_FAILED` without `rba-model`. `ERROR`: `Failed to load global stats snapshot or user history for realm=…` |
+| Statistics inconsistent | `MFA` | `rba-outcome=SCORING_FAILED` without `rba-model`. `ERROR`: `RBA Stats failed to load global stats snapshot or user history for realm=…` |
 | History row cannot be written | Login succeeds, row missing | `ERROR` in the log |
-| GeoIP reload | Previous databases stay in use | `GeoIP reload failed, keeping previous databases.` |
+| GeoIP reload | Previous databases stay in use | `RBA GeoIP reload failed, keeping previous databases.` |
 | No statistics yet (new realm, before the first rebuild) | Not a failure. Every login is treated as without history: `MFA` | `rba-outcome=TOFU`, `rba-user-rows=0` |
 
 **Log lines during an outage.** A failed statistics load and a failed GeoIP source are logged at most once every five minutes, so that an outage does not write one stack trace per login:
@@ -336,7 +336,7 @@ INFO  [de.jlu.rba.authentication.RbaAuthenticator] RBA stats recovered [realm=<r
 - The first successful attempt afterwards logs the `recovered` line at INFO. An outage therefore starts with a `failure` line and ends with a `recovered` line. A `failure` line without a later `recovered` line means the source is still failing.
 - Statistics failures are counted per realm. GeoIP failures are counted once per node, with the reason `GeoIpComponent unavailable since startup` or `GeoIP database lookup execution failed`. The recovery line is `RBA GeoIP recovered: …`.
 - The counters are kept in memory on each node. In a cluster every node logs its own lines, and a restart resets them.
-- Not throttled: `UserAgent analysis failure`, the RTT store, inconsistent statistics and engine errors. Each failing login logs its own line.
+- Not throttled: `RBA UserAgent analysis failure`, the RTT store, inconsistent statistics and engine errors. Each failing login logs its own line.
 - Hibernate logs every failed database statement itself, also without throttling, under the category `org.hibernate.engine.jdbc.spi.SqlExceptionHelper`: a WARN `SQL Error: …, SQLState: …` and an ERROR with the database message. During a database outage, expect these two lines for every login that reaches the risk step. The same category carries Keycloak's own database errors.
 
 Three faults stop Keycloak from starting, because only a restart repairs them: an invalid setting, a User-Agent parser that cannot be built and, with `rba-model=FNN`, a corrupt bundled FNN model. Missing GeoIP files do not stop it.

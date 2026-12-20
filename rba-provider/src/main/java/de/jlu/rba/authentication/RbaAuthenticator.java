@@ -135,7 +135,7 @@ public class RbaAuthenticator implements Authenticator {
             asn = geoIpComponent.getAsn(inetAddress);
             logRecoveryIfAny(GEOIP_THROTTLE_KEY, GEOIP_THROTTLE);
          } catch (UnknownHostException e) {
-            logger.debugf("Could not parse normalized IP to InetAddress: %s", normalizedIp);
+            logger.debugf("RBA IP could not parse normalized IP to InetAddress: %s", normalizedIp);
          } catch (IOException | GeoIp2Exception e) {
             String reason = "GeoIP database lookup execution failed";
             reportThrottleAttempt(GEOIP_THROTTLE_KEY, now, reason, e, GEOIP_THROTTLE);
@@ -179,7 +179,7 @@ public class RbaAuthenticator implements Authenticator {
          history = loaded.history();
          logRecoveryIfAny(realmId, STATS_THROTTLE);
       } catch (IllegalStateException e) {
-         logger.errorf(e, "Failed to load global stats snapshot or user history for realm=%s", realmId);
+         logger.errorf(e, "RBA Stats failed to load global stats snapshot or user history for realm=%s", realmId);
          decision = RiskDecision.MFA;
          outcome = RbaOutcome.SCORING_FAILED;
       } catch (RuntimeException e) {
@@ -194,10 +194,10 @@ public class RbaAuthenticator implements Authenticator {
          outcome = RbaOutcome.SCORING_FAILED;
       } else {
          if (history.isTruncated()) {
-            logger.debugf("RBA history truncated for realm=%s, user=%s: scored on %d logins.", realmId, userId,
+            logger.debugf("RBA History truncated for realm=%s, user=%s: scored on %d logins.", realmId, userId,
                   history.loadedRows());
          }
-         logger.debugf("RBA history load: userRows=%d in %d ms.", history.loadedRows(),
+         logger.debugf("RBA History load: userRows=%d in %d ms.", history.loadedRows(),
                (System.nanoTime() - start) / 1_000_000);
 
          tofu = tofuPolicy.modeFor(history);
@@ -301,7 +301,7 @@ public class RbaAuthenticator implements Authenticator {
       boolean configured = realm.getEventsListenersStream().anyMatch(HISTORY_WRITER_LISTENER::equals);
       if (!configured && WARNED_REALMS.add(realmId)) {
          logger.warnf(
-               "RBA history writer listener '%s' is not configured for realm %s. RBA login history will not be collected.",
+               "RBA History writer listener '%s' is not configured for realm %s. RBA login history will not be collected.",
                HISTORY_WRITER_LISTENER, realmId);
       }
    }
@@ -316,7 +316,7 @@ public class RbaAuthenticator implements Authenticator {
       }
 
       logger.infof(
-            "Realm %s does not save events (Events > User events settings > Save events is off). rba-outcome and rba-decision are not queryable.",
+            "RBA History realm %s does not save events (Events > User events settings > Save events is off). rba-outcome and rba-decision are not queryable.",
             realm.getName());
    }
 
@@ -325,7 +325,7 @@ public class RbaAuthenticator implements Authenticator {
          UserAgentAnalyzer analyzer = userAgentComponent.getAnalyzer();
          return analyzer.analyze(rawUserAgent);
       } catch (Exception e) {
-         logger.error("UserAgent analysis failure", e);
+         logger.error("RBA UserAgent analysis failure", e);
          gate.record(userAgentComponent.source(), "UserAgent analysis execution failed");
          return UserAgentFeatures.unresolved();
       }

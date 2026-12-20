@@ -14,7 +14,6 @@ public class RbaFeatureExtractor {
 
     private static final Logger logger = Logger.getLogger(RbaFeatureExtractor.class);
 
-
     public String normalizeIpAddress(String rawIP) {
         return IpAddressNormalizer.normalize(rawIP);
     }
@@ -48,7 +47,7 @@ public class RbaFeatureExtractor {
         int maxLength = FeatureKey.UA_STRING.getMaxLength();
 
         if (trimmedUserAgent.length() > maxLength) {
-            logger.debugf("RBA: user agent truncated from %d to %d characters.", trimmedUserAgent.length(), maxLength);
+            logger.debugf("RBA UserAgent truncated from %d to %d characters.", trimmedUserAgent.length(), maxLength);
             return trimmedUserAgent.substring(0, maxLength);
         }
 

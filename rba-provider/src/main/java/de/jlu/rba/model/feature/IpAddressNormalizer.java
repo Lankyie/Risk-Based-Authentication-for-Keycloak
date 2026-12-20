@@ -29,7 +29,7 @@ public final class IpAddressNormalizer {
         }
 
         if (trimmedIp.isEmpty() || !isLiteralCandidate(trimmedIp)) {
-            logger.debugf("IP Address is not a literal candidate: %s", rawIp);
+            logger.debugf("RBA IP address is not a literal candidate: %s", rawIp);
             return Optional.empty();
         }
 
@@ -41,7 +41,7 @@ public final class IpAddressNormalizer {
 
             return Optional.of(InetAddress.getByName(cleanIP));
         } catch (UnknownHostException e) {
-            logger.debugf("IP Address resolution failed: %s", rawIp);
+            logger.debugf("RBA IP address resolution failed: %s", rawIp);
             return Optional.empty();
         }
     }

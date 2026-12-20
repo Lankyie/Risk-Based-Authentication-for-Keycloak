@@ -65,7 +65,7 @@ Keycloak calls `init` on every provider factory and then `postInit`. During star
 - **`rba-authenticator`, `postInit`.** Registers `rba-geoip-reload` on the node's timer and runs it once.
 - **`rba-entity-provider`, `init`.** Reads and validates the statistics window, the intervals and the retention period. Logs `RBA configuration: …`.
 - **`rba-entity-provider`, `postInit`.** Registers a listener for Keycloak's model events.
-- **`PostMigrationEvent`.** The listener runs the statistics rebuild and the retention once. It then schedules `rba-stat-rebuild` and `rba-history-retention` and logs `RBA: scheduled statistics rebuild every … ms and history retention every … ms.`
+- **`PostMigrationEvent`.** The listener runs the statistics rebuild and the retention once. It then schedules `rba-stat-rebuild` and `rba-history-retention` and logs `RBA Stats / History scheduled statistics rebuild every … ms and history retention every … ms.`
 
 The RTT preparation step and the RTT endpoint read `rtt-enabled` from the scope of `rba-authenticator`. If the key is set in their own scope, it is ignored with a WARN.
 

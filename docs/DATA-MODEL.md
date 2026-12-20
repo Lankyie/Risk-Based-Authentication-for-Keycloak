@@ -123,11 +123,11 @@ For each realm the rebuild does the following:
 
 1. **Freshness check.** If `WINDOW_END` is younger than half the interval, the realm is skipped. This catches the startup run on every node and a second node in the same interval.
 2. **Replacement in one transaction.** The realm's rows in the three aggregate tables are deleted. Then the 17 node sets, the parent rollup and the global row are inserted, each with `INSERT … SELECT … GROUP BY` over the history window `[now − lookback-days, now)`. The parent rollup is computed from the new node rows.
-3. **Failure.** The transaction is rolled back and the realm keeps its previous statistics. The ERROR `RBA statistics rebuild failed for realm …, continuing` is logged, and the next realm is rebuilt.
+3. **Failure.** The transaction is rolled back and the realm keeps its previous statistics. The ERROR `RBA Statistics rebuild failed for realm …, continuing` is logged, and the next realm is rebuilt.
 
 On PostgreSQL, logins read the last committed statistics while a rebuild runs and do not wait for it. In the measurement below, the history query was not slower during a rebuild (p99 0.134 ms, against 0.191 ms at rest, one client).
 
-**Vacuum on PostgreSQL.** If at least one realm was rebuilt, the task runs `VACUUM (ANALYZE)` on the three aggregate tables. The vacuum runs in its own thread. The task waits for it at most 5 s and otherwise continues with the WARN `RBA statistics Vacuum (ANALYZE) did not finish within 5000 ms, continuing without waiting.` Every rebuild turns all aggregate rows of a realm into dead rows, and autovacuum runs too rarely to keep up when rebuilds follow each other quickly. The per-table autovacuum settings in the changelog had no measurable effect. With the vacuum, no dead rows remain. The tables stay at about twice their useful size, because clear and refill needs room for two generations. The vacuum adds about 9 % to the rebuild time. On other databases the step is skipped.
+**Vacuum on PostgreSQL.** If at least one realm was rebuilt, the task runs `VACUUM (ANALYZE)` on the three aggregate tables. The vacuum runs in its own thread. The task waits for it at most 5 s and otherwise continues with the WARN `RBA Statistics Vacuum (ANALYZE) did not finish within 5000 ms, continuing without waiting.` Every rebuild turns all aggregate rows of a realm into dead rows, and autovacuum runs too rarely to keep up when rebuilds follow each other quickly. The per-table autovacuum settings in the changelog had no measurable effect. With the vacuum, no dead rows remain. The tables stay at about twice their useful size, because clear and refill needs room for two generations. The vacuum adds about 9 % to the rebuild time. On other databases the step is skipped.
 
 **Measured duration.** The rebuild statements were run directly in SQL on synthetic data, three runs each (code state `9482bd1`, PostgreSQL 16.13 with stock settings, 2026-09-12):
 
@@ -171,8 +171,8 @@ The history statement reads through the index `(REALM_ID, USER_ID, TS DESC)`. It
 **Retention.** The timer `rba-history-retention` runs every `retention-interval-minutes` (default `120`) and once at startup, on one node per interval. It deletes history and failure rows whose `TS` is older than `now − retention-days`.
 
 - It works realm by realm, in batches of up to 1000 history rows and 1000 failure rows, alternately. Each batch is deleted in its own transaction, so no transaction spans more than one batch.
-- It deletes at most 1000 batches per realm and run. If more expired rows remain, it logs the WARN `History Retention reached batch limit for realm …: … batches, … rows deleted. Expired history may remain.` The rest is deleted in the next run.
-- Each run logs `Starting HistoryRetentionTask (Retention: … days, Cutoff TS: …)` at INFO, and each realm with deleted rows `RBA history retention completed for realm …: deleted … entries in … batches.`
+- It deletes at most 1000 batches per realm and run. If more expired rows remain, it logs the WARN `RBA History retention reached batch limit for realm …: … batches, … rows deleted. Expired history may remain.` The rest is deleted in the next run.
+- Each run logs `RBA History starting HistoryRetentionTask (Retention: … days, Cutoff TS: …)` at INFO, and each realm with deleted rows `RBA History retention completed for realm …: deleted … entries in … batches.`
 - If a batch fails, the run ends. The remaining realms follow in the next run ([ARCHITECTURE.md](ARCHITECTURE.md#35-background-tasks)).
 
 **Removal of a realm.** Its rows are deleted from all five tables, in the same transaction as the realm.

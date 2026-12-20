@@ -47,7 +47,8 @@ public class HistoryRetentionTask implements ScheduledTask {
     @Override
     public void run(KeycloakSession session) {
         long cutoffTs = Time.currentTimeMillis() - Duration.ofDays(retentionDays).toMillis();
-        logger.infof("Starting HistoryRetentionTask (Retention: %d days, Cutoff TS: %d)", retentionDays, cutoffTs);
+        logger.infof("RBA History starting HistoryRetentionTask (Retention: %d days, Cutoff TS: %d)", retentionDays,
+                cutoffTs);
 
         for (RealmModel realm : session.realms().getRealmsStream().toList()) {
             cleanRealmHistoryInTransactions(session, realm.getId(), cutoffTs);
@@ -83,14 +84,15 @@ public class HistoryRetentionTask implements ScheduledTask {
             }
 
             if (batchCount >= maxBatchesPerRun) {
-                logger.warnf("History Retention reached batch limit for realm %s: %d batches, %d rows deleted. Expired history may remain.",
+                logger.warnf(
+                        "RBA History retention reached batch limit for realm %s: %d batches, %d rows deleted. Expired history may remain.",
                         realmId, batchCount, totalDeleted);
                 return;
             }
         } while (true);
 
         if (totalDeleted > 0) {
-            logger.infof("RBA history retention completed for realm %s: deleted %d entries in %d batches.", realmId,
+            logger.infof("RBA History retention completed for realm %s: deleted %d entries in %d batches.", realmId,
                     totalDeleted, batchCount);
         }
     }

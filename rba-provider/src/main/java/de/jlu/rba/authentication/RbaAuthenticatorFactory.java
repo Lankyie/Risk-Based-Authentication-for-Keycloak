@@ -103,7 +103,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
             UserAgentAnalyzer analyzer = new UserAgentAnalyzer(new UserAgentSanitizer(),
                     new UserAgentParserAdapter(new Parser()), new DeviceTypeResolver());
             userAgentComponent = new UserAgentAnalyzerComponent(analyzer);
-            logger.info("UserAgentAnalyzer successfully initialized.");
+            logger.info("RBA UserAgentAnalyzer successfully initialized.");
         } catch (RuntimeException e) {
             throw new IllegalStateException("RBA: failed to initialize UserAgentAnalyzer.", e);
         }
@@ -113,10 +113,11 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
         if (rttEnabled) {
             rttMeasurementProvider = new RttMeasurementProvider(RttConstants.RTT_MAX_PLAUSIBLE_MS,
                     RttConstants.RTT_MIN_ROUNDS);
-            logger.infof("RttMeasurement initialized with %d ms at most per round.", RttConstants.RTT_MAX_PLAUSIBLE_MS);
+            logger.infof("RBA RttMeasurement initialized with %d ms at most per round.",
+                    RttConstants.RTT_MAX_PLAUSIBLE_MS);
         } else {
             rttMeasurementProvider = null;
-            logger.info("RTT measurement disabled.");
+            logger.info("RBA RTT measurement disabled.");
         }
 
         int geoIpReloadIntervalMinutes = config.getInt(GEOIP_RELOAD_INTERVAL_MINUTES,
@@ -136,9 +137,9 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
             asnFile = new File(config.get("asn-db-path", "/opt/keycloak/data/geoip/GeoLite2-ASN.mmdb"));
 
             geoIpComponent = new GeoIpComponent(GeoIpService.open(countryFile, asnFile), countryFile, asnFile);
-            logger.info("GeoIpService successfully initialized.");
+            logger.info("RBA GeoIpService successfully initialized.");
         } catch (IOException e) {
-            logger.error("Failed to initialize GeoIpService. GeoIP lookup will be disabled.", e);
+            logger.error("RBA GeoIP failed to initialize GeoIpService. GeoIP lookup will be disabled.", e);
             geoIpComponent = new GeoIpComponent(null, countryFile, asnFile);
         }
 
@@ -164,16 +165,16 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
         RiskEngine engine = createEngine(config, RBA_MODEL, DEFAULT_SCORING_ENGINE, weightings);
         if (engine instanceof FnnRiskEngine) {
             logger.warn(
-                    "RBA: model=FNN is not production-ready - weights are fitted to another population (thresholds uncalibrated after switching), floor ~500 users, published model is own attack surface. See README warning 'Limits of the bundled FNN model' before enabling.");
+                    "RBA FNN model=FNN is not production-ready - weights are fitted to another population (thresholds uncalibrated after switching), floor ~500 users, published model is own attack surface. See README warning 'Limits of the bundled FNN model' before enabling.");
         }
         if (rttEnabled) {
             if (engine instanceof FnnRiskEngine) {
                 logger.warn(
-                        "RBA: rtt-enabled=true, but FNN does not use RTT for scoring. RTT measurements may be collected but do not affect the FNN risk score.");
+                        "RBA RTT rtt-enabled=true, but FNN does not use RTT for scoring. RTT measurements may be collected but do not affect the FNN risk score.");
             }
             if (engine instanceof SimpleRiskEngine) {
                 logger.warn(
-                        "RBA: rtt-enabled=true, but SIMPLE does not use RTT for scoring. RTT measurements may be collected but do not affect the SIMPLE risk score.");
+                        "RBA RTT rtt-enabled=true, but SIMPLE does not use RTT for scoring. RTT measurements may be collected but do not affect the SIMPLE risk score.");
             }
         }
 
@@ -318,7 +319,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
                 TOFU_PREFIX + RISK_THRESHOLD_REJECT_LOGINS)) {
             if (config.get(ignored) != null) {
                 logger.warnf(
-                        "RBA: '%s' is ignored. The TOFU model scores on {0, 0.5, 1} and never rejects: a regular user on a new device from a new network already reaches 1.0.",
+                        "RBA TOFU '%s' is ignored. The TOFU model scores on {0, 0.5, 1} and never rejects: a regular user on a new device from a new network already reaches 1.0.",
                         ignored);
             }
         }
