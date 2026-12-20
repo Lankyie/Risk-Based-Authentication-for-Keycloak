@@ -321,14 +321,8 @@ public class RbaAuthenticator implements Authenticator {
    }
 
    private UserAgentFeatures resolveUserAgent(String rawUserAgent, ScoringGate gate) {
-      if (!userAgentComponent.isAvailable()) {
-         gate.record(userAgentComponent.source(), "UserAgentAnalyzer unavailable since startup");
-         return UserAgentFeatures.unresolved();
-      }
-
       try {
-         UserAgentAnalyzer analyzer = userAgentComponent.getAnalyzer()
-               .orElseThrow(() -> new IllegalStateException("UserAgentAnalyzer component unavailable."));
+         UserAgentAnalyzer analyzer = userAgentComponent.getAnalyzer();
          return analyzer.analyze(rawUserAgent);
       } catch (Exception e) {
          logger.error("UserAgent analysis failure", e);

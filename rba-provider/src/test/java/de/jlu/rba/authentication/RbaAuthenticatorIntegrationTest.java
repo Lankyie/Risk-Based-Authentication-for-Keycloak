@@ -159,9 +159,8 @@ class RbaAuthenticatorIntegrationTest {
 
             UserAgentAnalyzerComponent component = mock(UserAgentAnalyzerComponent.class);
             UserAgentAnalyzer analyzer = mock(UserAgentAnalyzer.class);
-            when(component.isAvailable()).thenReturn(true);
             when(component.source()).thenReturn(RiskSource.USER_AGENT_PARSER);
-            when(component.getAnalyzer()).thenReturn(Optional.of(analyzer));
+            when(component.getAnalyzer()).thenReturn(analyzer);
 
             UserAgentFeatures userAgentFeatures = mock(UserAgentFeatures.class);
             when(userAgentFeatures.browser()).thenReturn(BROWSER);
@@ -351,13 +350,6 @@ class RbaAuthenticatorIntegrationTest {
       void geoIpReadFailureFailsClosed() throws Exception {
             when(geoIpComponent.getCountryCode(any(InetAddress.class)))
                         .thenThrow(new IOException("read failed"));
-
-            assertFailsClosed();
-      }
-
-      @Test
-      void unavailableUserAgentComponentFailsClosed() {
-            when(userAgent.component().isAvailable()).thenReturn(false);
 
             assertFailsClosed();
       }

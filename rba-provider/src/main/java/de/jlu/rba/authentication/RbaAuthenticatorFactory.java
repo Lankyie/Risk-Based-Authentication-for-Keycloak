@@ -102,7 +102,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
         try {
             UserAgentAnalyzer analyzer = new UserAgentAnalyzer(new UserAgentSanitizer(),
                     new UserAgentParserAdapter(new Parser()), new DeviceTypeResolver());
-            userAgentComponent = new UserAgentAnalyzerComponent(analyzer, true);
+            userAgentComponent = new UserAgentAnalyzerComponent(analyzer);
             logger.info("UserAgentAnalyzer successfully initialized.");
         } catch (RuntimeException e) {
             throw new IllegalStateException("RBA: failed to initialize UserAgentAnalyzer.", e);

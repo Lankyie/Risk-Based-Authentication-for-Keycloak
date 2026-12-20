@@ -1,15 +1,15 @@
 package de.jlu.rba.useragent;
 
+import java.util.Objects;
+
 import de.jlu.rba.model.source.RiskSource;
 import de.jlu.rba.model.source.RiskSourceComponent;
 
 public class UserAgentAnalyzerComponent implements RiskSourceComponent {
     private final UserAgentAnalyzer analyzer;
-    private final boolean isAvailable;
 
-    public UserAgentAnalyzerComponent(UserAgentAnalyzer analyzer, boolean isAvailable) {
-        this.analyzer = analyzer;
-        this.isAvailable = isAvailable;
+    public UserAgentAnalyzerComponent(UserAgentAnalyzer analyzer) {
+        this.analyzer = Objects.requireNonNull(analyzer, "analyzer must not be null");
     }
 
     @Override
@@ -19,10 +19,10 @@ public class UserAgentAnalyzerComponent implements RiskSourceComponent {
 
     @Override
     public boolean isAvailable() {
-        return isAvailable;
+        return true;
     }
 
-    public java.util.Optional<UserAgentAnalyzer> getAnalyzer() {
-        return java.util.Optional.ofNullable(analyzer);
+    public UserAgentAnalyzer getAnalyzer() {
+        return analyzer;
     }
 }

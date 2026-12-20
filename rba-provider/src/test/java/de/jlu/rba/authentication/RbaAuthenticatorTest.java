@@ -90,10 +90,12 @@ class RbaAuthenticatorTest {
         void rejectsNonPositiveMaxHistoryRows() {
                 ScoringModel model = mock(ScoringModel.class);
                 TofuPolicy policy = new TofuPolicy(TofuMode.LOG_AND_ALLOW, 12, model);
-                TransactionRunner runner = task -> {};
+                TransactionRunner runner = task -> {
+                };
                 for (int rows : new int[] { 0, -1, Integer.MIN_VALUE }) {
                         assertThrows(IllegalArgumentException.class,
-                                        () -> new RbaAuthenticator(runner, null, null, null, null, false, model, policy, rows),
+                                        () -> new RbaAuthenticator(runner, null, null, null, null, false, model, policy,
+                                                        rows),
                                         "maxHistoryRows " + rows);
                 }
         }
@@ -284,7 +286,8 @@ class RbaAuthenticatorTest {
         private static RbaAuthenticator authenticator() {
                 ScoringModel scoringModel = mock(ScoringModel.class);
                 when(scoringModel.engine()).thenReturn(mock(RiskEngine.class));
-                return new RbaAuthenticator(task -> {}, null, null, null, null, false, scoringModel,
+                return new RbaAuthenticator(task -> {
+                }, null, null, null, null, false, scoringModel,
                                 new TofuPolicy(TofuMode.LOG_AND_ALLOW, 12, scoringModel), 10_000);
         }
 
@@ -334,8 +337,7 @@ class RbaAuthenticatorTest {
                         when(featureExtractor.extractUserAgent(session)).thenReturn("Mozilla/5.0");
                         when(featureExtractor.normalizeIpAddress("198.51.100.10")).thenReturn("198.51.100.10");
 
-                        when(userAgentComponent.isAvailable()).thenReturn(true);
-                        when(userAgentComponent.getAnalyzer()).thenReturn(java.util.Optional.of(userAgentAnalyzer));
+                        when(userAgentComponent.getAnalyzer()).thenReturn(userAgentAnalyzer);
                         when(userAgentAnalyzer.analyze("Mozilla/5.0")).thenReturn(UserAgentFeatures.unresolved());
 
                         when(geoIpComponent.isAvailable()).thenReturn(true);

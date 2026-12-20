@@ -7,16 +7,19 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 
 import java.lang.reflect.Field;
 
 import org.junit.jupiter.api.Test;
 import org.keycloak.models.KeycloakSession;
+import org.mockito.MockedConstruction;
 
 import de.jlu.rba.TestConfigScope;
 import de.jlu.rba.model.decision.TofuMode;
 import de.jlu.rba.model.decision.TofuPolicy;
 import de.jlu.rba.persistence.TransactionRunner;
+import ua_parser.Parser;
 
 class RbaAuthenticatorFactoryTest {
 
@@ -233,6 +236,24 @@ class RbaAuthenticatorFactoryTest {
                 assertThrows(
                                 NullPointerException.class,
                                 () -> factory.create(mock(KeycloakSession.class)));
+        }
+
+        @Test
+        void initFailsWhenUserAgentParserConstructionThrows() {
+                try (MockedConstruction<Parser> ignored = mockConstruction(
+                                Parser.class,
+                                (mock, context) -> {
+                                        throw new IllegalStateException("missing regexes.yaml");
+                                })) {
+                        RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
+
+                        IllegalStateException ex = assertThrows(
+                                        IllegalStateException.class,
+                                        () -> factory.init(new TestConfigScope()));
+
+                        assertEquals("RBA: failed to initialize UserAgentAnalyzer.", ex.getMessage());
+                        assertNotNull(ex.getCause());
+                }
         }
 
         private static RbaAuthenticatorFactory initializedFactory(
