@@ -2,13 +2,13 @@
 
 ## Supported versions
 
-The extension is developed as part of a master's thesis and maintained by one person. There are no releases yet. Security fixes are made on the `main` branch only, on a best-effort basis. Support of the extension will scale with growing use.
+The extension is developed as part of a master's thesis and maintained by one person. Security fixes are made for the latest release and the `main` branch, on a best-effort basis. Support of the extension will scale with growing use.
 
 ## Reporting a vulnerability
 
 Do not report vulnerabilities in public issues, discussions or pull requests. Report them privately:
 - through GitHub: [Report a vulnerability](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak-/security/advisories/new)
-- or by email to 
+- or by email to rba-security@proton.me
 
 Send one vulnerability per report and include:
 - the commit and the Keycloak version

@@ -35,7 +35,7 @@ SIMPLE checks whether the IP address and the User-Agent string of the login occu
 s = \frac{1}{2} \Big( \mathbf{1}\left[\, \text{ip} \notin H_u \,\right] + \mathbf{1}\left[\, \text{ua} \notin H_u \,\right] \Big) \in \{0,\ 0.5,\ 1\}
 ```
 
-The User-Agent string is compared by its hash. The sentinel never matches. SIMPLE uses no realm statistics, no weights and no round-trip time. With `rtt-enabled=true` the measurement is stored, but it does not reach the score.
+The User-Agent string is compared by its hash. The sentinel never matches. SIMPLE uses no realm statistics, no weights and no round-trip time. With `rtt-enabled=true` the measurement is stored, but it does not reach the score, and the startup log warns about this combination.
 
 Each decision can be traced to the two comparisons. The score has only three values and does not reflect how common a value is in the realm.
 
@@ -154,11 +154,9 @@ h_i = \varphi\!\left(W_i h_{i-1} + b_i\right) \in \mathbb{R}^{48} \ \ (i = 1, \d
 s = \sigma\!\left(w_6^{\top} h_5 + b_6\right)
 ```
 
-$\varphi(z) = \max(z,\ 0.3\,z)$ is a leaky ReLU, and $\sigma$ is the logistic function. The network has 10 273 parameters. FNN does not use the round-trip time. With `rtt-enabled=true` the measurement is stored, but it does not reach the score.
+$\varphi(z) = \max(z,\ 0.3\,z)$ is a leaky ReLU, and $\sigma$ is the logistic function. The network has 10 273 parameters. FNN does not use the round-trip time. With `rtt-enabled=true` the measurement is stored, but it does not reach the score, and the startup log warns about this combination.
 
-<!-- TODO(decision): Phase 7. Mit der Engine-Wahl am Step kennt der Start die Engine nicht mehr. Wo die Warnung zu rtt-enabled bei einer Engine ohne RTT erscheint, ist offen (siehe ARCHITECTURE §3.1). -->
-
-**Bundled model.** The weights are a text resource in the JAR named `fnn-rba-rotter-2025`. A header names the model, its source hash, the inputs and their order, the parameter count, the activations and the layers. The matrices follow. The topology is defined in the code, and the file only fills it. At startup the loader checks the header, the topology, the parameter count, the input order and the file size. Any mismatch stops Keycloak from starting. There is no setting for another model file.
+**Bundled model.** The weights are a text resource in the JAR named `fnn-rba-rotter-2025`. A header names the model, its source hash, the inputs and their order, the parameter count, the activations and the layers. The matrices follow. The topology is defined in the code, and the file only fills it. When `rba-model=FNN`, the loader checks at startup the header, the topology, the parameter count, the input order and the file size. Any mismatch stops Keycloak from starting. There is no setting for another model file.
 
 Event detail `rba-model`: `FNN fnn-rba-rotter-2025@<source hash>`. Based on Rotter et al. [4]. Read the README section Limits of the bundled FNN model before selecting this engine.
 

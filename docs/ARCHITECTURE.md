@@ -53,7 +53,7 @@ Classes below this level are documented in Javadoc.
 | JPA entity provider | `rba-entity-provider` | — | registers the tables and the changelog, schedules rebuild and retention, handles realm and user removal |
 | Realm resource | `rba-rtt` | — | RTT endpoint at `/realms/{realm}/rba-rtt/` |
 
-The factories are registered in `META-INF/services`. The JAR also ships the script `js/rba-rtt.js` as a theme resource and a login theme `rba-rtt`. The risk step has its own settings in the Admin Console. All other configuration is server-wide ([§5.5](#55-configuration)).
+The factories are registered in `META-INF/services`. The JAR also ships the script `js/rba-rtt.js` as a theme resource and a login theme `rba-rtt`. All configuration is server-wide ([§5.5](#55-configuration)).
 
 ## 3. Runtime view
 
@@ -61,9 +61,7 @@ The factories are registered in `META-INF/services`. The JAR also ships the scri
 
 Keycloak calls `init` on every provider factory and then `postInit`. During startup Liquibase applies the extension's changelog. Once the database is migrated, Keycloak publishes a `PostMigrationEvent`.
 
-- **`rba-authenticator`, `init`.** Reads and validates its server-wide configuration and builds the long-lived components: the User-Agent parser, the GeoIP readers with both files loaded into memory, and the three engines. It loads and checks the bundled FNN model. It logs one line `RBA initialized: …` with the effective server-wide configuration.
-
-<!-- TODO(decision): Phase 7. Der Text nimmt an, dass alle drei Engines beim Start gebaut werden und das FNN-Modell immer geladen wird (PROJEKTPLAN Phase 7, „Engines nicht pro Login bauen“). Die heutigen WARN-Zeilen beim Start (FNN gewählt, rtt-enabled mit einer Engine ohne RTT) kennen die Engine dann nicht mehr. Wohin wandern sie: Hilfetext am Step, Log beim ersten Login eines Realms oder beides? -->
+- **`rba-authenticator`, `init`.** Reads and validates its server-wide configuration and builds the long-lived components: the User-Agent parser, the GeoIP readers with both files loaded into memory, the configured engine and a SIMPLE engine for the TOFU phase. With `rba-model=FNN` it loads and checks the bundled FNN model and logs a warning. It also warns when `rtt-enabled=true` meets an engine that does not use RTT. It logs one line `RBA initialized: …` with the effective configuration.
 - **`rba-authenticator`, `postInit`.** Registers `rba-geoip-reload` on the node's timer and runs it once.
 - **`rba-entity-provider`, `init`.** Reads and validates the statistics window, the intervals and the retention period. Logs `RBA configuration: …`.
 - **`rba-entity-provider`, `postInit`.** Registers a listener for Keycloak's model events.
@@ -71,7 +69,7 @@ Keycloak calls `init` on every provider factory and then `postInit`. During star
 
 The RTT preparation step and the RTT endpoint read `rtt-enabled` from the scope of `rba-authenticator`. If the key is set in their own scope, it is ignored with a WARN.
 
-An invalid server-wide configuration value, a User-Agent parser that cannot be built and a corrupt bundled FNN model stop Keycloak from starting, because only a restart repairs them. Missing or unreadable GeoIP files do not stop it. Every login is then escalated until the reload finds the files. 
+An invalid configuration value, a User-Agent parser that cannot be built and, with `rba-model=FNN`, a corrupt bundled FNN model stop Keycloak from starting, because only a restart repairs them. Missing or unreadable GeoIP files do not stop it. Every login is then escalated until the reload finds the files. 
 
 ### 3.2 Login path
 
@@ -151,7 +149,6 @@ When a realm is removed, its rows are deleted from all five tables. When a user 
 | State | Lives in | Shared across nodes |
 |---|---|---|
 | Server-wide configuration | start parameters of each node | no. **Must be identical on all nodes** |
-| Settings of the risk step | realm, in the database | yes, through Keycloak's realm cache |
 | GeoIP databases | memory of each node | no. Every node reloads on its own timer |
 | User-Agent parser | memory of each node | no |
 | RTT nonce state | Keycloak single-use store | yes |
@@ -192,25 +189,21 @@ The cost of a login does not grow with the size of the realm.
 
 ### 5.3 Concurrency
 
-Keycloak creates a new risk-step instance per request. It holds references to shared components that are built in `init`. The engines do not change after startup. The settings of the risk step are part of the realm, so a changed setting applies from the next login on. The GeoIP service is replaced as a whole on reload, through a `volatile` reference. The RTT rate limiter uses one lock per node.
+Keycloak creates a new risk-step instance per request. It holds references to shared components that are built in `init`. The engine and the thresholds do not change after startup. The GeoIP service is replaced as a whole on reload, through a `volatile` reference. The RTT rate limiter uses one lock per node.
 
 The rebuild replaces the statistics of a realm in one transaction, so a login sees either the old or the new statistics. The history query takes its window from the snapshot. History and statistics therefore always cover the same window, even if a rebuild commits between the two statements.
 
 ### 5.4 Multi-realm
 
-Every table and every key contains `REALM_ID`. Statistics, history and TOFU are kept per realm. Rebuild and retention process each realm separately. The settings of the risk step belong to a flow and thus to one realm. The server-wide configuration applies to all realms alike.
+Every table and every key contains `REALM_ID`. Statistics, history and TOFU are kept per realm. Rebuild and retention process each realm separately. The configuration is server-wide and applies to all realms alike: every realm uses the same engine, thresholds and TOFU settings.
 
 ### 5.5 Configuration
 
-The configuration has two levels.
+All configuration is server-wide: the engine, the thresholds, rejection on or off, the TOFU mode, threshold and MFA threshold, the statistics window, the rebuild and retention intervals, the retention period, `max-history-rows`, the GeoIP files and their reload interval, and `rtt-enabled`. The values are read once, in the `init` of each factory, and validated. An invalid value stops Keycloak from starting. Each factory logs the effective values in its start line. The keys belong to two scopes, `authenticator/rba-authenticator` and `jpa-entity-provider/rba-entity-provider`.
 
-**Settings of the risk step.** In the Admin Console, the risk step of a flow has its own settings: the engine, the thresholds, rejection on or off, and the TOFU mode, threshold and MFA threshold. They are stored in the realm. A change applies from the next login on, on every node and without a restart. The settings are part of the realm export, and a change appears as an admin event if the realm saves admin events. Each flow that contains the risk step has its own settings, and all flows of a realm share its history and statistics. Without saved settings the defaults apply. Keycloak offers no validation hook for these settings, so an invalid value is detected at the next login. That login is escalated like a login with a failed risk source ([§5.1](#51-failure-handling)), and an ERROR is logged. The event detail `rba-model` shows for every login which engine computed the score ([§5.6](#56-observability)).
+A change takes effect at the next start of a node. The nodes of a cluster must be started with the same values ([§4](#4-cluster)). The event detail `rba-model` shows for every login which engine computed the score ([§5.6](#56-observability)).
 
-**Server-wide configuration.** Everything that is bound to the stored data or shared by several providers is set at startup: the statistics window, the rebuild and retention intervals, the retention period, `max-history-rows`, the GeoIP files and their reload interval, and `rtt-enabled`. The values are read once, in the `init` of each factory, and validated. An invalid value stops Keycloak from starting. Each factory logs the effective values in its start line. The keys belong to two scopes, `authenticator/rba-authenticator` and `jpa-entity-provider/rba-entity-provider`.
-
-The README lists every setting with its level and default.
-
-<!-- TODO(decision): Phase 7, „Zuordnung der Parameter zu Konfigurationsebenen“. Der Abschnitt beschreibt den geplanten Stand nach der Tendenz im PROJEKTPLAN (Yannik, 2026-12-17: Doku zeigt den geplanten Stand, weil sie mit der Umsetzung veröffentlicht wird). Vorweggenommen und noch zu entscheiden: (1) max-history-rows serverweit oder am Step. (2) rtt-enabled serverweit, D17 sah einen Schalter pro Realm vor. (3) Ohne gespeicherte Einstellungen gelten die eingebauten Defaults, die Schlüssel des Steps gibt es nicht zusätzlich als SPI-Option. (4) Ungültiger Wert am Step: Login eskaliert wie bei SOURCE_UNAVAILABLE plus ERROR (fail-closed nach D5), dann gehört eine Zeile in die Tabelle in 5.1. (5) Wo die wirksamen Werte eines Realms sichtbar werden, außer rba-model im Event. Nach der Entscheidung in decisions.md festhalten und hier angleichen. -->
+The README lists every setting with its default.
 
 ### 5.6 Observability
 
