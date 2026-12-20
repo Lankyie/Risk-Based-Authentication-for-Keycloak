@@ -327,9 +327,9 @@ Two failure classes exist:
 **Log lines during an outage.** A failed statistics load and a failed GeoIP source are logged at most once every five minutes, so that an outage does not write one stack trace per login:
 
 ```text
-ERROR [de.jlu.rba.authentication.RbaAuthenticator] RBA stats failure [realm=<realm-id>]: failed to load stats or history. Escalating as SOURCE_UNAVAILABLE (suppressed=0).
-ERROR [de.jlu.rba.authentication.RbaAuthenticator] RBA stats failure [realm=<realm-id>]: failed to load stats or history. Escalating as SOURCE_UNAVAILABLE (suppressed=2 since 2026-12-19T23:46:38Z).
-INFO  [de.jlu.rba.authentication.RbaAuthenticator] RBA stats recovered [realm=<realm-id>]: suppressed=0, last error at 2026-12-19T23:51:45Z.
+ERROR [de.jlu.rba.authentication.RbaAuthenticator] RBA stats failure [realm=<realm-id>]: failed to load stats or history. Escalating as SOURCE_UNAVAILABLE (suppressed=0)
+ERROR [de.jlu.rba.authentication.RbaAuthenticator] RBA stats failure [realm=<realm-id>]: failed to load stats or history. Escalating as SOURCE_UNAVAILABLE (suppressed=2 since 2026-12-19T23:46:38Z)
+INFO  [de.jlu.rba.authentication.RbaAuthenticator] RBA stats recovered [realm=<realm-id>]: suppressed=0, last error at 2026-12-19T23:51:45Z
 ```
 
 - The first failure is logged at once, followed by the exception and its stack trace. Further failures within five minutes are only counted. The first failure after five minutes logs the line again, with the number of failures suppressed since the previous line.

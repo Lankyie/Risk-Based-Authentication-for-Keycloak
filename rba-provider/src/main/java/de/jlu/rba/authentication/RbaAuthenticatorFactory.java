@@ -164,7 +164,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
         RiskEngine engine = createEngine(config, RBA_MODEL, DEFAULT_SCORING_ENGINE, weightings);
         if (engine instanceof FnnRiskEngine) {
             logger.warn(
-                    "RBA: model=FNN is not production-ready - weights are fitted to another population (thresholds uncalibrated after switching), floor ~500 users, published model is own attack surface. See README warning before enabling.");
+                    "RBA: model=FNN is not production-ready - weights are fitted to another population (thresholds uncalibrated after switching), floor ~500 users, published model is own attack surface. See README warning 'Limits of the bundled FNN model' before enabling.");
         }
         if (rttEnabled) {
             if (engine instanceof FnnRiskEngine) {
