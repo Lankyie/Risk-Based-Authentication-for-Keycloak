@@ -42,7 +42,7 @@ Features are derived from the client IP (the address, its country and its ASN), 
 
 ## How it works
 
-![How it works: password form, features, TOFU or engine, decision, history and statistics](docs/images/how-it-works.drawio.svg)
+![How it works: Keycloak checks the password, the RBA extension extracts the features and decides by TOFU mode or engine with history and statistics, Keycloak continues with ALLOW, MFA or REJECT](docs/images/how-it-works.drawio.svg)
 
 The risk step runs after the password form. It extracts the features from the request and resolves country and ASN from local GeoIP files. Users with fewer than `tofu-threshold` recorded logins are handled by the [TOFU mode](#new-users-tofu), all others are scored by the configured engine against their own history and the realm statistics. The score decides between `ALLOW`, `MFA` (the conditional OTP sub-flow) and `REJECT` (only when activated). After a successful login the event listener `rba-history-writer` stores the features as a history row, and a scheduled job rebuilds the realm statistics from the history.
 

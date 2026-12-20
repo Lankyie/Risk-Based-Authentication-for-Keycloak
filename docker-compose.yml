@@ -7,8 +7,6 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - pg_data:/var/lib/postgresql/data
-    ports:
-      - 5433:5432
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
@@ -30,25 +28,16 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD}
       KC_HTTP_ENABLED: "true"
-      KC_LOG_LEVEL: info,org.keycloak.cookie:error,de.jlu.rba:debug
-      DEBUG: "true"
-      DEBUG_PORT: "*:8787"
+      KC_LOG_LEVEL: info,org.keycloak.cookie:error
     volumes:
       - ./keycloak/providers:/opt/keycloak/providers
       - ./geoip-data:/opt/keycloak/data/geoip:ro
-    command: start-dev --proxy-headers=xforwarded
-      --spi-authenticator-rba-authenticator-tofu-mode=REQUIRE_MFA
-      --spi-authenticator-rba-authenticator-risk-threshold-reject-logins-activated=true
-      --spi-jpa-entity-provider-rba-entity-provider-rebuild-interval-minutes=5
-      --spi-authenticator-rba-authenticator-risk-threshold-mfa=0.10
-      --spi-authenticator-rba-authenticator-risk-threshold-reject-logins=0.95
-      --spi-authenticator-rba-authenticator-rtt-enabled=true
+    command: start-dev
     ports:
-      - "8082:8080"
-      - "8788:8787"
+      - "127.0.0.1:8082:8080"
 
   geoipupdate:
-    image: maxmindinc/geoipupdate:latest
+    image: maxmindinc/geoipupdate:v8.0.0
     environment:
       GEOIPUPDATE_ACCOUNT_ID: ${MAXMIND_ACCOUNT_ID}
       GEOIPUPDATE_LICENSE_KEY: ${MAXMIND_LICENSE_KEY}
@@ -56,15 +45,6 @@ services:
       GEOIPUPDATE_FREQUENCY: "168"
     volumes:
       - ./geoip-data:/usr/share/GeoIP
-
-  nginx:
-    image: nginx:1.27-alpine
-    ports:
-      - "80:80"
-    volumes:
-      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-    depends_on:
-      - keycloak-dev
 
 volumes:
   pg_data:
