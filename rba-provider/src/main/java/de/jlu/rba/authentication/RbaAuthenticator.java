@@ -3,6 +3,7 @@ package de.jlu.rba.authentication;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumMap;
 import java.util.Locale;
@@ -48,6 +49,7 @@ import de.jlu.rba.model.stats.UserHistory;
 import de.jlu.rba.persistence.GlobalStatsSnapshotLoader;
 import de.jlu.rba.persistence.LoginContextCodec;
 import de.jlu.rba.persistence.LoginHistoryReader;
+import de.jlu.rba.persistence.TransactionRunner;
 import de.jlu.rba.rtt.RttMeasurementProvider;
 import de.jlu.rba.useragent.UserAgentAnalyzer;
 import de.jlu.rba.useragent.UserAgentAnalyzerComponent;
@@ -60,6 +62,10 @@ public class RbaAuthenticator implements Authenticator {
    private static final String HISTORY_WRITER_LISTENER = "rba-history-writer";
    private static final Set<String> WARNED_REALMS = ConcurrentHashMap.newKeySet();
    private static final Set<String> EVENTS_DISABLED_WARNED_REALMS = ConcurrentHashMap.newKeySet();
+   private static final Duration ERROR_LOG_INTERVAL = Duration.ofMinutes(5);
+   private static final ErrorThrottle STATS_THROTTLE = new ErrorThrottle("stats", "realm", ERROR_LOG_INTERVAL);
+   private static final ErrorThrottle GEOIP_THROTTLE = new ErrorThrottle("GeoIP", null, ERROR_LOG_INTERVAL);
+   private static final String GEOIP_THROTTLE_KEY = "global";
    public static final String DECISION_NOTE = "rba.decision";
    static final String OUTCOME_DETAIL = "rba-outcome";
    static final String DECISION_DETAIL = "rba-decision";
@@ -68,6 +74,7 @@ public class RbaAuthenticator implements Authenticator {
    static final String SCORE_DETAIL = "rba-score";
    static final String USER_ROWS_DETAIL = "rba-user-rows";
 
+   private final TransactionRunner transactionRunner;
    private final RbaFeatureExtractor featureExtractor;
    private final UserAgentAnalyzerComponent userAgentComponent;
    private final GeoIpComponent geoIpComponent;
@@ -77,9 +84,11 @@ public class RbaAuthenticator implements Authenticator {
    private final TofuPolicy tofuPolicy;
    private final int maxHistoryRows;
 
-   public RbaAuthenticator(RbaFeatureExtractor featureExtractor, UserAgentAnalyzerComponent userAgentComponent,
+   public RbaAuthenticator(TransactionRunner transactionRunner, RbaFeatureExtractor featureExtractor,
+         UserAgentAnalyzerComponent userAgentComponent,
          GeoIpComponent geoIpComponent, RttMeasurementProvider rttMeasurementProvider, boolean rttEnabled,
          ScoringModel scoringModel, TofuPolicy tofuPolicy, int maxHistoryRows) {
+      this.transactionRunner = Objects.requireNonNull(transactionRunner, "transactionRunner must not be null.");
       this.featureExtractor = featureExtractor;
       this.userAgentComponent = userAgentComponent;
       this.geoIpComponent = geoIpComponent;
@@ -116,17 +125,21 @@ public class RbaAuthenticator implements Authenticator {
       String countryCode = FeatureValues.UNRESOLVED;
       String asn = FeatureValues.UNRESOLVED;
       if (!geoIpComponent.isAvailable()) {
-         gate.record(geoIpComponent.source(), "GeoIpComponent unavailable since startup.");
+         String reason = "GeoIpComponent unavailable since startup";
+         reportThrottleAttempt(GEOIP_THROTTLE_KEY, now, reason, null, GEOIP_THROTTLE);
+         gate.record(geoIpComponent.source(), reason);
       } else if (!FeatureValues.UNRESOLVED.equals(normalizedIp)) {
          try {
             InetAddress inetAddress = InetAddress.getByName(normalizedIp);
             countryCode = geoIpComponent.getCountryCode(inetAddress);
             asn = geoIpComponent.getAsn(inetAddress);
+            logRecoveryIfAny(GEOIP_THROTTLE_KEY, GEOIP_THROTTLE);
          } catch (UnknownHostException e) {
             logger.debugf("Could not parse normalized IP to InetAddress: %s", normalizedIp);
          } catch (IOException | GeoIp2Exception e) {
-            logger.error("GeoIP database read failure during lookup", e);
-            gate.record(geoIpComponent.source(), "GeoIP database lookup execution failed.");
+            String reason = "GeoIP database lookup execution failed";
+            reportThrottleAttempt(GEOIP_THROTTLE_KEY, now, reason, e, GEOIP_THROTTLE);
+            gate.record(geoIpComponent.source(), reason);
          }
       }
 
@@ -140,20 +153,7 @@ public class RbaAuthenticator implements Authenticator {
       }
 
       if (!gate.canScore()) {
-         recordOutcome(context, RbaOutcome.SOURCE_UNAVAILABLE);
-
-         if (user.credentialManager().isConfiguredFor(OTPCredentialModel.TYPE)) {
-            logger.debugf("RBA sources unavailable for realm=%s user=%s: %s. Falling back to MFA challenge.", realmId,
-                  userId, gate.getFailures());
-            context.getAuthenticationSession().setAuthNote(DECISION_NOTE, RiskDecision.MFA.name());
-            context.getEvent().detail(DECISION_DETAIL, RiskDecision.MFA.name());
-            context.success();
-         } else {
-            logger.debugf("RBA sources unavailable for realm=%s user=%s: %s. Failing closed by denying login.", realmId,
-                  userId, gate.getFailures());
-            rejectWithoutCounting(context, RbaErrorCodes.RBA_SOURCE_UNAVAILABLE);
-         }
-
+         handleSourceUnavailable(context, user, realmId, userId, gate.getFailures().toString());
          return;
       }
 
@@ -161,9 +161,6 @@ public class RbaAuthenticator implements Authenticator {
             userAgentFeatures.os(), userAgentFeatures.deviceType(), countryCode, asn, realmId, userId, now,
             rttMeasurement);
 
-      EntityManager em = session.getProvider(JpaConnectionProvider.class).getEntityManager();
-      LoginHistoryReader loginHistoryReader = new LoginHistoryReader(em, maxHistoryRows);
-      GlobalStatsSnapshotLoader snapshotLoader = new GlobalStatsSnapshotLoader(em);
       ReadSet readSet = ReadSet.forLogin(loginContext.features());
 
       long start = System.nanoTime();
@@ -177,11 +174,19 @@ public class RbaAuthenticator implements Authenticator {
       Optional<TofuMode> tofu = Optional.empty();
 
       try {
-         snapshot = snapshotLoader.loadSnapshot(realmId, readSet);
-         history = snapshot.window().map(window -> loginHistoryReader.loadUserHistory(realmId, userId, window))
-               .orElseGet(UserHistory::empty);
+         LoadedStats loaded = loadStatsSnapshotInTransaction(realmId, userId, readSet);
+         snapshot = loaded.snapshot();
+         history = loaded.history();
+         logRecoveryIfAny(realmId, STATS_THROTTLE);
       } catch (IllegalStateException e) {
          logger.errorf(e, "Failed to load global stats snapshot or user history for realm=%s", realmId);
+         decision = RiskDecision.MFA;
+         outcome = RbaOutcome.SCORING_FAILED;
+      } catch (RuntimeException e) {
+         reportThrottleAttempt(realmId, now, "failed to load stats or history. Escalating as SOURCE_UNAVAILABLE", e,
+               STATS_THROTTLE);
+         handleSourceUnavailable(context, user, realmId, userId, e.getClass().getSimpleName());
+         return;
       }
 
       if (history == null) {
@@ -317,7 +322,7 @@ public class RbaAuthenticator implements Authenticator {
 
    private UserAgentFeatures resolveUserAgent(String rawUserAgent, ScoringGate gate) {
       if (!userAgentComponent.isAvailable()) {
-         gate.record(userAgentComponent.source(), "UserAgentAnalyzer unavailable since startup.");
+         gate.record(userAgentComponent.source(), "UserAgentAnalyzer unavailable since startup");
          return UserAgentFeatures.unresolved();
       }
 
@@ -327,7 +332,7 @@ public class RbaAuthenticator implements Authenticator {
          return analyzer.analyze(rawUserAgent);
       } catch (Exception e) {
          logger.error("UserAgent analysis failure", e);
-         gate.record(userAgentComponent.source(), "UserAgent analysis execution failed.");
+         gate.record(userAgentComponent.source(), "UserAgent analysis execution failed");
          return UserAgentFeatures.unresolved();
       }
    }
@@ -339,6 +344,54 @@ public class RbaAuthenticator implements Authenticator {
    private static void rejectWithoutCounting(AuthenticationFlowContext context, String errorCode) {
       context.getEvent().error(errorCode);
       context.forkWithErrorMessage(new FormMessage(Validation.FIELD_PASSWORD, Messages.INVALID_USER));
+   }
+
+   private record LoadedStats(GlobalStatsSnapshot snapshot, UserHistory history) {
+   }
+
+   private LoadedStats loadStatsSnapshotInTransaction(String realmId, String userId, ReadSet readSet) {
+      return transactionRunner.call(innerSession -> {
+         EntityManager innerEm = innerSession.getProvider(JpaConnectionProvider.class).getEntityManager();
+         GlobalStatsSnapshotLoader innerSnapshotLoader = new GlobalStatsSnapshotLoader(innerEm);
+         LoginHistoryReader innerHistoryReader = new LoginHistoryReader(innerEm, maxHistoryRows);
+
+         GlobalStatsSnapshot snap = innerSnapshotLoader.loadSnapshot(realmId, readSet);
+         UserHistory hist = snap.window().map(window -> innerHistoryReader.loadUserHistory(realmId, userId, window))
+               .orElseGet(UserHistory::empty);
+         return new LoadedStats(snap, hist);
+      });
+   }
+
+   private void reportThrottleAttempt(String key, Instant now, String reason,
+         Throwable error, ErrorThrottle throttle) {
+      ErrorThrottle.Attempt attempt = throttle.attempt(key, now);
+      if (attempt instanceof ErrorThrottle.Attempt.Report report) {
+         String message = throttle.formatFailureMessage(key, reason, report);
+         logger.error(message, error);
+      }
+   }
+
+   private void logRecoveryIfAny(String key, ErrorThrottle throttle) {
+      throttle.recover(key)
+            .ifPresent(recovery -> logger.info(throttle.formatRecoveryMessage(key, recovery)));
+   }
+
+   private void handleSourceUnavailable(AuthenticationFlowContext context, UserModel user, String realmId,
+         String userId, String reason) {
+      recordOutcome(context, RbaOutcome.SOURCE_UNAVAILABLE);
+
+      if (user.credentialManager().isConfiguredFor(OTPCredentialModel.TYPE)) {
+         logger.debugf("RBA sources unavailable for realm=%s user=%s (%s). Falling back to MFA challenge.", realmId,
+               userId, reason);
+
+         context.getAuthenticationSession().setAuthNote(DECISION_NOTE, RiskDecision.MFA.name());
+         context.getEvent().detail(DECISION_DETAIL, RiskDecision.MFA.name());
+         context.success();
+      } else {
+         logger.debugf("RBA sources unavailable for realm=%s user=%s (%s). Failing closed by denying login.", realmId,
+               userId, reason);
+         rejectWithoutCounting(context, RbaErrorCodes.RBA_SOURCE_UNAVAILABLE);
+      }
    }
 
    @Override

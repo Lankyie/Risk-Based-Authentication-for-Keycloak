@@ -59,6 +59,7 @@ import de.jlu.rba.model.engine.RiskScore;
 import de.jlu.rba.model.engine.ScoringModel;
 import de.jlu.rba.model.feature.FeatureValues;
 import de.jlu.rba.model.feature.UserAgentFeatures;
+import de.jlu.rba.persistence.TransactionRunner;
 import de.jlu.rba.rtt.RttMeasurementProvider;
 import de.jlu.rba.useragent.UserAgentAnalyzer;
 import de.jlu.rba.useragent.UserAgentAnalyzerComponent;
@@ -76,12 +77,12 @@ class RbaAuthenticatorTest {
         void rejectsNullScoringModel() {
                 TofuPolicy policy = new TofuPolicy(TofuMode.LOG_AND_ALLOW, 12, mock(ScoringModel.class));
                 assertThrows(NullPointerException.class,
-                                () -> new RbaAuthenticator(null, null, null, null, false, null, policy, 10_000));
+                                () -> new RbaAuthenticator(null, null, null, null, null, false, null, policy, 10_000));
         }
 
         @Test
         void rejectsNullTofuPolicy() {
-                assertThrows(NullPointerException.class, () -> new RbaAuthenticator(null, null, null, null, false,
+                assertThrows(NullPointerException.class, () -> new RbaAuthenticator(null, null, null, null, null, false,
                                 mock(ScoringModel.class), null, 10_000));
         }
 
@@ -89,9 +90,10 @@ class RbaAuthenticatorTest {
         void rejectsNonPositiveMaxHistoryRows() {
                 ScoringModel model = mock(ScoringModel.class);
                 TofuPolicy policy = new TofuPolicy(TofuMode.LOG_AND_ALLOW, 12, model);
+                TransactionRunner runner = task -> {};
                 for (int rows : new int[] { 0, -1, Integer.MIN_VALUE }) {
                         assertThrows(IllegalArgumentException.class,
-                                        () -> new RbaAuthenticator(null, null, null, null, false, model, policy, rows),
+                                        () -> new RbaAuthenticator(runner, null, null, null, null, false, model, policy, rows),
                                         "maxHistoryRows " + rows);
                 }
         }
@@ -282,7 +284,7 @@ class RbaAuthenticatorTest {
         private static RbaAuthenticator authenticator() {
                 ScoringModel scoringModel = mock(ScoringModel.class);
                 when(scoringModel.engine()).thenReturn(mock(RiskEngine.class));
-                return new RbaAuthenticator(null, null, null, null, false, scoringModel,
+                return new RbaAuthenticator(task -> {}, null, null, null, null, false, scoringModel,
                                 new TofuPolicy(TofuMode.LOG_AND_ALLOW, 12, scoringModel), 10_000);
         }
 
@@ -358,6 +360,7 @@ class RbaAuthenticatorTest {
                         when(nativeQuery.getResultList()).thenReturn(Collections.emptyList());
 
                         this.authenticator = new RbaAuthenticator(
+                                        task -> task.run(session),
                                         featureExtractor,
                                         userAgentComponent,
                                         geoIpComponent,

@@ -20,6 +20,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Field;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -38,6 +39,7 @@ import org.mockito.InOrder;
 import de.jlu.rba.authentication.RbaAuthenticatorFactory;
 import de.jlu.rba.authentication.RbaErrorCodes;
 import de.jlu.rba.model.feature.FeatureValues;
+import de.jlu.rba.persistence.TransactionRunner;
 import jakarta.ws.rs.core.HttpHeaders;
 
 class GeoIpFixtureTest {
@@ -107,7 +109,6 @@ class GeoIpFixtureTest {
    @Test
    void shouldFailClosedWhenFactoryStartsWithCorruptedDatabase() throws Exception {
       File validCountryFile = loadResourceToFile("GeoLite2-Country-Test.mmdb");
-
       File corruptAsnFile = corruptedDatabaseFile();
 
       Scope configScope = mock(Scope.class);
@@ -130,6 +131,8 @@ class GeoIpFixtureTest {
 
       try {
          factory.init(configScope);
+         setTransactionRunner(factory, task -> {
+         });
 
          Authenticator authenticator = factory.create(mock(KeycloakSession.class));
 
@@ -170,6 +173,18 @@ class GeoIpFixtureTest {
          verify(context, never()).success();
       } finally {
          factory.close();
+      }
+   }
+
+   private static void setTransactionRunner(
+         RbaAuthenticatorFactory factory,
+         TransactionRunner runner) {
+      try {
+         Field field = RbaAuthenticatorFactory.class.getDeclaredField("transactionRunner");
+         field.setAccessible(true);
+         field.set(factory, runner);
+      } catch (ReflectiveOperationException e) {
+         throw new AssertionError("Failed to inject transactionRunner", e);
       }
    }
 }

@@ -32,6 +32,8 @@ import de.jlu.rba.model.engine.FnnRiskEngine;
 import de.jlu.rba.model.engine.RiskEngine;
 import de.jlu.rba.model.engine.ScoringModel;
 import de.jlu.rba.model.engine.SimpleRiskEngine;
+import de.jlu.rba.persistence.KeycloakTransactionRunner;
+import de.jlu.rba.persistence.TransactionRunner;
 import de.jlu.rba.rtt.RttConfig;
 import de.jlu.rba.rtt.RttConstants;
 import de.jlu.rba.rtt.RttMeasurementProvider;
@@ -68,6 +70,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
     private long geoIpReloadIntervalMs;
     private TofuPolicy tofuPolicy;
     private volatile KeycloakSessionFactory sessionFactory;
+    private TransactionRunner transactionRunner;
 
     private static final int DEFAULT_MAX_HISTORY_ROWS = 10_000;
     private static final int DEFAULT_GEOIP_RELOAD_INTERVAL_MINUTES = 15;
@@ -83,7 +86,8 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
 
     @Override
     public Authenticator create(KeycloakSession session) {
-        return new RbaAuthenticator(FEATURE_EXTRACTOR, userAgentComponent, geoIpComponent, rttMeasurementProvider,
+        return new RbaAuthenticator(transactionRunner, FEATURE_EXTRACTOR, userAgentComponent, geoIpComponent,
+                rttMeasurementProvider,
                 rttEnabled,
                 scoringModel, tofuPolicy, maxHistoryRows);
     }
@@ -101,8 +105,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
             userAgentComponent = new UserAgentAnalyzerComponent(analyzer, true);
             logger.info("UserAgentAnalyzer successfully initialized.");
         } catch (RuntimeException e) {
-            logger.error("Failed to initialize UserAgentAnalyzer. User Agent Analysis will be disabled.", e);
-            userAgentComponent = new UserAgentAnalyzerComponent(null, false);
+            throw new IllegalStateException("RBA: failed to initialize UserAgentAnalyzer.", e);
         }
 
         this.rttEnabled = RttConfig.resolvePrimary(config);
@@ -189,6 +192,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
     @Override
     public void postInit(KeycloakSessionFactory factory) {
         this.sessionFactory = factory;
+        this.transactionRunner = new KeycloakTransactionRunner(factory);
         KeycloakModelUtils.runJobInTransaction(factory, session -> {
             TimerProvider timer = session.getProvider(TimerProvider.class);
             timer.scheduleTask(taskSession -> geoIpComponent.reloadIfChanged(), geoIpReloadIntervalMs,

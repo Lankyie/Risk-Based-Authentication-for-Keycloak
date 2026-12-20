@@ -16,6 +16,7 @@ import de.jlu.rba.model.feature.LoginContext;
 import de.jlu.rba.persistence.LoginContextCodec;
 import de.jlu.rba.persistence.LoginFailureWriter;
 import de.jlu.rba.persistence.LoginHistoryWriter;
+import de.jlu.rba.persistence.TransactionRunner;
 import jakarta.persistence.EntityManager;
 
 public class RbaEventListenerProvider implements EventListenerProvider {

@@ -2,8 +2,6 @@ package de.jlu.rba.model.decision;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.Test;
 
@@ -15,51 +13,42 @@ class ThresholdsTest {
 
     @Test
     void zeroScoreAllows() {
-        assertEquals(RiskDecision.ALLOW, thresholds.decide(score(0.0)));
+        assertEquals(RiskDecision.ALLOW, thresholds.decide(new RiskScore(0.0)));
     }
 
     @Test
     void negativeZeroAllows() {
-        assertEquals(RiskDecision.ALLOW, thresholds.decide(score(-0.0)));
+        assertEquals(RiskDecision.ALLOW, thresholds.decide(new RiskScore(-0.0)));
     }
 
     @Test
     void scoreJustBelowMfaAllows() {
-        assertEquals(RiskDecision.ALLOW, thresholds.decide(score(Math.nextDown(0.5))));
+        assertEquals(RiskDecision.ALLOW, thresholds.decide(new RiskScore(Math.nextDown(0.5))));
     }
 
     @Test
     void scoreAtMfaRequiresMfa() {
-        assertEquals(RiskDecision.MFA, thresholds.decide(score(0.5)));
+        assertEquals(RiskDecision.MFA, thresholds.decide(new RiskScore(0.5)));
     }
 
     @Test
     void scoreJustBelowRejectRequiresMfa() {
-        assertEquals(RiskDecision.MFA, thresholds.decide(score(Math.nextDown(0.9))));
+        assertEquals(RiskDecision.MFA, thresholds.decide(new RiskScore(Math.nextDown(0.9))));
     }
 
     @Test
     void scoreAtRejectRejects() {
-        assertEquals(RiskDecision.REJECT, thresholds.decide(score(0.9)));
+        assertEquals(RiskDecision.REJECT, thresholds.decide(new RiskScore(0.9)));
     }
 
     @Test
     void maximumScoreRejects() {
-        assertEquals(RiskDecision.REJECT, thresholds.decide(score(1.0)));
+        assertEquals(RiskDecision.REJECT, thresholds.decide(new RiskScore(1.0)));
     }
 
     @Test
     void disabledRejectCapsAtMfa() {
-        assertEquals(RiskDecision.MFA, new Thresholds(0.5, 0.9, false).decide(score(1.0)));
-    }
-
-    @Test
-    void outOfRangeScoresFailLoudly() {
-        double[] values = { Double.NaN, -Double.MIN_VALUE, -1.0e-12, Math.nextUp(1.0), 2.0,
-                Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY };
-        for (double value : values) {
-            assertThrows(IllegalStateException.class, () -> thresholds.decide(score(value)), "score " + value);
-        }
+        assertEquals(RiskDecision.MFA, new Thresholds(0.5, 0.9, false).decide(new RiskScore(1.0)));
     }
 
     @Test
@@ -97,26 +86,26 @@ class ThresholdsTest {
     void ignoresRejectThresholdWhenDisabled() {
         for (double reject : new double[] { Double.NaN, 0.0, 0.4, 5.0, Double.NEGATIVE_INFINITY }) {
             Thresholds disabled = new Thresholds(0.5, reject, false);
-            assertEquals(RiskDecision.MFA, disabled.decide(score(1.0)), "reject " + reject);
-            assertEquals(RiskDecision.ALLOW, disabled.decide(score(0.0)), "reject " + reject);
+            assertEquals(RiskDecision.MFA, disabled.decide(new RiskScore(1.0)), "reject " + reject);
+            assertEquals(RiskDecision.ALLOW, disabled.decide(new RiskScore(0.0)), "reject " + reject);
         }
     }
 
     @Test
     void acceptsBoundaryConfiguration() {
         Thresholds bounds = new Thresholds(0.10, 0.99, true);
-        assertEquals(RiskDecision.ALLOW, bounds.decide(score(Math.nextDown(0.10))));
-        assertEquals(RiskDecision.MFA, bounds.decide(score(0.10)));
-        assertEquals(RiskDecision.MFA, bounds.decide(score(Math.nextDown(0.99))));
-        assertEquals(RiskDecision.REJECT, bounds.decide(score(0.99)));
-        assertEquals(RiskDecision.REJECT, bounds.decide(score(1.0)));
+        assertEquals(RiskDecision.ALLOW, bounds.decide(new RiskScore(Math.nextDown(0.10))));
+        assertEquals(RiskDecision.MFA, bounds.decide(new RiskScore(0.10)));
+        assertEquals(RiskDecision.MFA, bounds.decide(new RiskScore(Math.nextDown(0.99))));
+        assertEquals(RiskDecision.REJECT, bounds.decide(new RiskScore(0.99)));
+        assertEquals(RiskDecision.REJECT, bounds.decide(new RiskScore(1.0)));
     }
 
     @Test
     void acceptsAdjacentMfaAndRejectThresholds() {
         Thresholds adjacent = new Thresholds(0.5, Math.nextUp(0.5), true);
-        assertEquals(RiskDecision.MFA, adjacent.decide(score(0.5)));
-        assertEquals(RiskDecision.REJECT, adjacent.decide(score(Math.nextUp(0.5))));
+        assertEquals(RiskDecision.MFA, adjacent.decide(new RiskScore(0.5)));
+        assertEquals(RiskDecision.REJECT, adjacent.decide(new RiskScore(Math.nextUp(0.5))));
     }
 
     @Test
@@ -139,11 +128,5 @@ class ThresholdsTest {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                 () -> Thresholds.requireInRange("RBA: risk-threshold-mfa", 1.5));
         assertEquals("RBA: risk-threshold-mfa must be between 0.10 and 0.99, got 1.5", e.getMessage());
-    }
-
-    private static RiskScore score(double value) {
-        RiskScore score = mock(RiskScore.class);
-        when(score.value()).thenReturn(value);
-        return score;
     }
 }

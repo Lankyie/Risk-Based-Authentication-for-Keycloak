@@ -63,7 +63,7 @@ RBA configuration: statistics window=1780 days, rebuild every=120 minutes; reten
 
 ### Rows read per login
 
-`max-history-rows` (default `1000000`) caps the number of history rows a login reads. It is a safety valve for pathological users, not the bound of the history; that bound is the window. If a user has more rows in the window, the newest rows are used and a DEBUG line is logged. TOFU and the engines then work with the rows actually loaded.
+`max-history-rows` (default `10000`) caps the number of history rows a login reads. It is a safety valve for pathological users, not the bound of the history; that bound is the window. If a user has more rows in the window, the newest rows are used and a DEBUG line is logged. TOFU and the engines then work with the rows actually loaded.
 
 ### Failure rows
 

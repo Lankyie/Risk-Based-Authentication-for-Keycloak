@@ -17,7 +17,6 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.keycloak.common.ClientConnection;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
@@ -45,6 +44,7 @@ import de.jlu.rba.persistence.LoginContextFixtures;
 import de.jlu.rba.persistence.LoginFailureWriter;
 import de.jlu.rba.persistence.RbaLoginFailureEntity;
 import de.jlu.rba.persistence.RbaLoginHistoryEntity;
+import de.jlu.rba.persistence.TransactionRunner;
 import jakarta.persistence.EntityManager;
 
 class RbaEventListenerProviderTest {

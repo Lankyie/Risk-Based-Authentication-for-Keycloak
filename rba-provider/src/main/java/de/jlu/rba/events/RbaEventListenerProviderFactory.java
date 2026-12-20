@@ -6,6 +6,8 @@ import org.keycloak.events.EventListenerProviderFactory;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
 
+import de.jlu.rba.persistence.KeycloakTransactionRunner;
+
 public class RbaEventListenerProviderFactory implements EventListenerProviderFactory {
     
     public static final String PROVIDER_ID = "rba-history-writer";

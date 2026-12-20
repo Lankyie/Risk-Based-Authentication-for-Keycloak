@@ -37,9 +37,6 @@ public record Thresholds(double mfaThreshold, double rejectThreshold, boolean re
         Objects.requireNonNull(score, "Risk Score must not be null.");
         double value = score.value();
 
-        if (Double.isNaN(value) || value < 0.0 || value > 1.0) {
-            throw new IllegalStateException("Risk score out of range: " + value);
-        }
         if (rejectThresholdEnabled && value >= rejectThreshold) {
             return RiskDecision.REJECT;
         }

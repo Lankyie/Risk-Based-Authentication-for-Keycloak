@@ -256,26 +256,26 @@ class RbaAuthenticatorIntegrationTest {
 
       @Test
       void nanScoreFailsSemiClosedWithMfa() {
-            assertSemiClosedMfaFor(Double.NaN);
+            assertSemiClosedMfaForInvalidScore(Double.NaN);
       }
 
       @Test
       void scoreAboveOneFailsSemiClosedWithMfa() {
-            assertSemiClosedMfaFor(Math.nextUp(1.0));
+            assertSemiClosedMfaForInvalidScore(Math.nextUp(1.0));
       }
 
       @Test
       void negativeScoreFailsSemiClosedWithMfa() {
-            assertSemiClosedMfaFor(-Double.MIN_VALUE);
+            assertSemiClosedMfaForInvalidScore(-Double.MIN_VALUE);
       }
 
       @Test
       void infiniteScoreFailsSemiClosedWithMfa() {
-            assertSemiClosedMfaFor(Double.POSITIVE_INFINITY);
+            assertSemiClosedMfaForInvalidScore(Double.POSITIVE_INFINITY);
       }
 
       @Test
-      void historyLoadPersistenceExceptionPropagatesWithoutScoring() {
+      void historyLoadPersistenceExceptionFailsSourceUnavailableWithoutScoring() {
             try (MockedConstruction<LoginHistoryReader> readerMock = mockConstruction(
                         LoginHistoryReader.class,
                         (reader, construction) -> when(reader.loadUserHistory(
@@ -292,14 +292,11 @@ class RbaAuthenticatorIntegrationTest {
                                                             10L,
                                                             1L)))) {
 
-                  assertThrows(
-                              jakarta.persistence.PersistenceException.class,
-                              () -> authenticator().authenticate(context));
+                  assertDoesNotThrow(() -> authenticator().authenticate(context));
             }
 
             assertNotScored();
-            verify(context, never()).success();
-            verify(context, never()).failure(any(AuthenticationFlowError.class));
+            assertFailsClosedWithoutRunning();
       }
 
       @Test
@@ -561,6 +558,7 @@ class RbaAuthenticatorIntegrationTest {
             ScoringModel tofuModel = new ScoringModel(simple, tofuThresholds());
 
             RbaAuthenticator authenticator = new RbaAuthenticator(
+                        task -> task.run(session),
                         extractor(REMOTE_ADDR),
                         userAgent.component(),
                         geoIpComponent,
@@ -604,6 +602,7 @@ class RbaAuthenticatorIntegrationTest {
             ScoringModel tofu = new ScoringModel(tofuEngine, tofuThresholds());
 
             RbaAuthenticator authenticator = new RbaAuthenticator(
+                        task -> task.run(session),
                         extractor(REMOTE_ADDR),
                         userAgent.component(),
                         geoIpComponent,
@@ -980,20 +979,17 @@ class RbaAuthenticatorIntegrationTest {
       }
 
       @Test
-      void loaderPersistenceExceptionPropagates() {
+      void loaderPersistenceExceptionFailsSourceUnavailable() {
             try (MockedConstruction<GlobalStatsSnapshotLoader> loaderMock = mockConstruction(
                         GlobalStatsSnapshotLoader.class,
                         (loader, construction) -> when(loader.loadSnapshot(eq(REALM_ID), any(ReadSet.class)))
                                     .thenThrow(new jakarta.persistence.PersistenceException("query failed")))) {
 
-                  assertThrows(
-                              jakarta.persistence.PersistenceException.class,
-                              () -> authenticator().authenticate(context));
+                  assertDoesNotThrow(() -> authenticator().authenticate(context));
             }
 
             assertNotScored();
-            verify(context, never()).success();
-            verify(context, never()).failure(any(AuthenticationFlowError.class));
+            assertFailsClosedWithoutRunning();
       }
 
       @Test
@@ -1069,6 +1065,77 @@ class RbaAuthenticatorIntegrationTest {
             verify(context, never()).failure(any(AuthenticationFlowError.class));
       }
 
+      @Test
+      void transactionRunnerFailureFailsSourceUnavailable() {
+            RbaAuthenticator failingRunnerAuthenticator = new RbaAuthenticator(
+                        new de.jlu.rba.persistence.TransactionRunner() {
+                              @Override
+                              public void run(KeycloakSessionTask task) {
+                                    throw new RuntimeException("tx failed");
+                              }
+
+                              @Override
+                              public <V> V call(org.keycloak.models.KeycloakSessionTaskWithResult<V> task) {
+                                    throw new RuntimeException("commit failed");
+                              }
+                        },
+                        extractor(REMOTE_ADDR),
+                        userAgent.component(),
+                        geoIpComponent,
+                        rttMeasurementProvider,
+                        false,
+                        new ScoringModel(riskEngine, mainThresholds()),
+                        new TofuPolicy(TofuMode.REQUIRE_MFA, TOFU_THRESHOLD,
+                                    new ScoringModel(tofuEngine, tofuThresholds())),
+                        MAX_HISTORY_ROWS);
+
+            assertDoesNotThrow(() -> failingRunnerAuthenticator.authenticate(context));
+
+            assertNotScored();
+            assertFailsClosedWithoutRunning();
+      }
+
+      @Test
+      void loaderPersistenceExceptionWithOtpFallsBackToMfa() {
+            when(credentialManager.isConfiguredFor(OTPCredentialModel.TYPE)).thenReturn(true);
+
+            try (MockedConstruction<GlobalStatsSnapshotLoader> loaderMock = mockConstruction(
+                        GlobalStatsSnapshotLoader.class,
+                        (loader, construction) -> when(loader.loadSnapshot(eq(REALM_ID), any(ReadSet.class)))
+                                    .thenThrow(new jakarta.persistence.PersistenceException("query failed")))) {
+
+                  assertDoesNotThrow(() -> authenticator().authenticate(context));
+            }
+
+            assertNotScored();
+            assertOutcome(RbaOutcome.SOURCE_UNAVAILABLE);
+            assertDecision(RiskDecision.MFA);
+            assertEventDecision(RiskDecision.MFA);
+            verify(context).success();
+            verify(context, never()).failure(any(AuthenticationFlowError.class));
+      }
+
+      @Test
+      void engineIllegalArgumentPropagatesAsProgrammerError() {
+            when(riskEngine.score(any(), any(), any()))
+                        .thenThrow(new IllegalArgumentException("bad engine contract"));
+
+            try (var ignored = statistics(history(20))) {
+                  RbaAuthenticator authenticator = authenticator();
+
+                  IllegalArgumentException ex = assertThrows(
+                              IllegalArgumentException.class,
+                              () -> authenticator.authenticate(context));
+
+                  assertEquals("bad engine contract", ex.getMessage());
+            }
+
+            verify(context, never()).success();
+            verify(context, never()).failure(any(AuthenticationFlowError.class));
+            assertHistoryNotMarked();
+            assertNoDecision();
+      }
+
       private void run(UserHistory history) {
             try (var ignored = statistics(history)) {
                   authenticator().authenticate(context);
@@ -1095,6 +1162,7 @@ class RbaAuthenticatorIntegrationTest {
                   boolean rttEnabled,
                   RbaFeatureExtractor featureExtractor) {
             return new RbaAuthenticator(
+                        task -> task.run(session),
                         featureExtractor,
                         userAgent.component(),
                         geoIpComponent,
@@ -1134,8 +1202,8 @@ class RbaAuthenticatorIntegrationTest {
             return captor.getValue();
       }
 
-      private void assertSemiClosedMfaFor(double invalidScore) {
-            scoreMain(invalidScore);
+      private void assertSemiClosedMfaForInvalidScore(double invalidScore) {
+            when(riskEngine.score(any(), any(), any())).thenAnswer(invocation -> new RiskScore(invalidScore));
             run(history(20));
 
             assertDecision(RiskDecision.MFA);
@@ -1252,6 +1320,7 @@ class RbaAuthenticatorIntegrationTest {
             ScoringModel tofuModel = new ScoringModel(tofu, tofuThresholds());
 
             RbaAuthenticator authenticator = new RbaAuthenticator(
+                        task -> task.run(session),
                         extractor(REMOTE_ADDR),
                         userAgent.component(),
                         geoIpComponent,

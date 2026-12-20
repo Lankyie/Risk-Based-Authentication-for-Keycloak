@@ -16,6 +16,7 @@ import org.keycloak.models.KeycloakSession;
 import de.jlu.rba.TestConfigScope;
 import de.jlu.rba.model.decision.TofuMode;
 import de.jlu.rba.model.decision.TofuPolicy;
+import de.jlu.rba.persistence.TransactionRunner;
 
 class RbaAuthenticatorFactoryTest {
 
@@ -191,6 +192,9 @@ class RbaAuthenticatorFactoryTest {
         void createWithRttDisabledHasNoRttProvider() throws Exception {
                 RbaAuthenticatorFactory factory = initializedFactory(
                                 new TestConfigScope().withBoolean(RTT_ENABLED, false));
+                TransactionRunner runner = task -> {
+                };
+                setTransactionRunner(factory, runner);
 
                 RbaAuthenticator authenticator = (RbaAuthenticator) factory.create(
                                 mock(KeycloakSession.class));
@@ -200,12 +204,16 @@ class RbaAuthenticatorFactoryTest {
                 assertNotNull(readField(authenticator, "userAgentComponent"));
                 assertNotNull(readField(authenticator, "geoIpComponent"));
                 assertNotNull(readField(authenticator, "scoringModel"));
+                assertEquals(runner, readField(authenticator, "transactionRunner"));
         }
 
         @Test
         void createWithRttEnabledHasRttProvider() throws Exception {
                 RbaAuthenticatorFactory factory = initializedFactory(
                                 new TestConfigScope().withBoolean(RTT_ENABLED, true));
+                TransactionRunner runner = task -> {
+                };
+                setTransactionRunner(factory, runner);
 
                 RbaAuthenticator authenticator = (RbaAuthenticator) factory.create(
                                 mock(KeycloakSession.class));
@@ -215,6 +223,16 @@ class RbaAuthenticatorFactoryTest {
                 assertNotNull(readField(authenticator, "userAgentComponent"));
                 assertNotNull(readField(authenticator, "geoIpComponent"));
                 assertNotNull(readField(authenticator, "scoringModel"));
+                assertEquals(runner, readField(authenticator, "transactionRunner"));
+        }
+
+        @Test
+        void createWithoutTransactionRunnerThrowsNpe() {
+                RbaAuthenticatorFactory factory = initializedFactory(new TestConfigScope());
+
+                assertThrows(
+                                NullPointerException.class,
+                                () -> factory.create(mock(KeycloakSession.class)));
         }
 
         private static RbaAuthenticatorFactory initializedFactory(
@@ -223,6 +241,15 @@ class RbaAuthenticatorFactoryTest {
                 RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
                 factory.init(config);
                 return factory;
+        }
+
+        private static void setTransactionRunner(
+                        RbaAuthenticatorFactory factory,
+                        TransactionRunner runner) throws Exception {
+
+                Field field = RbaAuthenticatorFactory.class.getDeclaredField("transactionRunner");
+                field.setAccessible(true);
+                field.set(factory, runner);
         }
 
         private static int readInt(

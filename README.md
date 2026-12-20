@@ -321,7 +321,7 @@ Two failure classes exist:
 
 | What fails | Result for the login | How to recognise it |
 |---|---|---|
-| GeoIP files missing or unreadable, GeoIP lookup I/O error, User-Agent analysis error, database error while loading history or statistics | User with OTP: second factor. User without OTP: denied, not counted towards brute-force protection. No history row | `rba-outcome=SOURCE_UNAVAILABLE` or `LOGIN_ERROR` with `rba_source_unavailable`, `ERROR` in the log. Startup: `Failed to initialize GeoIpService. GeoIP lookup will be disabled.` |
+| GeoIP files missing or unreadable, GeoIP lookup I/O error, User-Agent analysis error, database error while loading history or statistics | User with OTP: second factor. User without OTP: denied, not counted towards brute-force protection. No history row | `rba-outcome=SOURCE_UNAVAILABLE` or `LOGIN_ERROR` with `rba_source_unavailable`. `ERROR`: `RBA stats failure …` or `RBA GeoIP failure …` (throttled, see below), `UserAgent analysis failure`. Startup: `Failed to initialize GeoIpService. GeoIP lookup will be disabled.` |
 | RTT store (only with `rtt-enabled=true`) | As above, only for logins with a measurement | `ERROR`: `RBA RTT: RTT store remove failed …` |
 | Engine error | `MFA` | `rba-outcome=SCORING_FAILED` with `rba-model`, `ERROR` in the log |
 | Statistics inconsistent | `MFA` | `rba-outcome=SCORING_FAILED` without `rba-model`. `ERROR`: `Failed to load global stats snapshot or user history for realm=…` |
@@ -329,6 +329,21 @@ Two failure classes exist:
 | GeoIP reload | Previous databases stay in use | `GeoIP reload failed, keeping previous databases.` |
 | Invalid value in the settings of the risk step | As in the first row | `ERROR` in the log |
 | No statistics yet (new realm, before the first rebuild) | Not a failure. Every login is treated as without history: `MFA` | `rba-outcome=TOFU`, `rba-user-rows=0` |
+
+**Log lines during an outage.** A failed statistics load and a failed GeoIP source are logged at most once every five minutes, so that an outage does not write one stack trace per login:
+
+```text
+ERROR [de.jlu.rba.authentication.RbaAuthenticator] RBA stats failure [realm=<realm-id>]: failed to load stats or history. Escalating as SOURCE_UNAVAILABLE (suppressed=0).
+ERROR [de.jlu.rba.authentication.RbaAuthenticator] RBA stats failure [realm=<realm-id>]: failed to load stats or history. Escalating as SOURCE_UNAVAILABLE (suppressed=2 since 2026-12-19T23:46:38Z).
+INFO  [de.jlu.rba.authentication.RbaAuthenticator] RBA stats recovered [realm=<realm-id>]: suppressed=0, last error at 2026-12-19T23:51:45Z.
+```
+
+- The first failure is logged at once, followed by the exception and its stack trace. Further failures within five minutes are only counted. The first failure after five minutes logs the line again, with the number of failures suppressed since the previous line.
+- The first successful attempt afterwards logs the `recovered` line at INFO. An outage therefore starts with a `failure` line and ends with a `recovered` line. A `failure` line without a later `recovered` line means the source is still failing.
+- Statistics failures are counted per realm. GeoIP failures are counted once per node, with the reason `GeoIpComponent unavailable since startup` or `GeoIP database lookup execution failed`. The recovery line is `RBA GeoIP recovered: …`.
+- The counters are kept in memory on each node. In a cluster every node logs its own lines, and a restart resets them.
+- Not throttled: `UserAgent analysis failure`, the RTT store, inconsistent statistics and engine errors. Each failing login logs its own line.
+- Hibernate logs every failed database statement itself, also without throttling, under the category `org.hibernate.engine.jdbc.spi.SqlExceptionHelper`: a WARN `SQL Error: …, SQLState: …` and an ERROR with the database message. During a database outage, expect these two lines for every login that reaches the risk step. The same category carries Keycloak's own database errors.
 
 Three faults stop Keycloak from starting, because only a restart repairs them: an invalid server setting, a User-Agent parser that cannot be built and a corrupt bundled FNN model. Missing GeoIP files do not stop it.
 

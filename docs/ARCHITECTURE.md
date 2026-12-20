@@ -176,7 +176,7 @@ The extension distinguishes a failed risk source from a single value that cannot
 | The statistics are inconsistent or the engine fails | `SCORING_FAILED` | `MFA` | yes |
 | A single value cannot be resolved | `SCORED` | from the score | yes |
 
-Statistics and history are read in a separate read-only transaction. A database error there does not abort the transaction of the login, so the login can still be escalated.
+Statistics and history are read in a separate transaction that only reads. A database error there rolls back only this transaction, not the transaction of the login, so the login can still be escalated. If the transaction of the login already holds a database connection, the read takes a second connection from the pool while it runs.
 
 A value that cannot be resolved is the sentinel `__unresolved__`. Engines treat it as never seen, and the rebuild leaves it out of the statistics. A failed source never produces substitute values. With every login carrying the same placeholder, that placeholder would become familiar after a few logins and lower the score, which would turn a failure into an open door.
 
@@ -225,4 +225,4 @@ Every login that reaches the risk step carries event details:
 | `rba-user-rows` | rows of the user that were loaded | the history was loaded |
 | `rba-tofu-mode` | TOFU mode | the user has fewer than `tofu-threshold` rows |
 
-The decision line `RBA decision: …` is logged at DEBUG for `ALLOW` and at INFO otherwise. A rejection adds a WARN line. The realm checks from [§3.2](#32-login-path) are logged once per realm and node. The README explains how to evaluate the details (Logging and events).
+The decision line `RBA decision: …` is logged at DEBUG for `ALLOW` and at INFO otherwise. A rejection adds a WARN line. The realm checks from [§3.2](#32-login-path) are logged once per realm and node. A failed statistics load and a failed GeoIP source are logged at most once every five minutes, per realm and node for the statistics and per node for GeoIP, with the number of failures suppressed in between. The first successful attempt afterwards logs a `recovered` line at INFO. The README explains how to evaluate the details (Logging and events) and lists the log lines (Behaviour on failure).
