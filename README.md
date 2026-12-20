@@ -61,6 +61,14 @@ For the extension architecture, see [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Quick start
 Test realm setup with default settings. For production, see [Installation](#installation).
 
+Steps 1 and 2 add the extension to an existing Keycloak. To try it with the reference setup of this repository instead (PostgreSQL, `geoipupdate` and Keycloak in Docker Compose), you need Docker with Compose and JDK 21. Copy `.env.example` to `.env`, set the passwords and your MaxMind account ID and license key ([GeoIP Databases](#geoip-databases)), then build and start:
+
+```shell
+./deploy.sh
+```
+
+The script builds the JAR, copies it to `keycloak/providers/` and starts the stack. `geoipupdate` downloads the databases into `geoip-data/`. The Admin Console is then at `http://localhost:8082/admin`. Log in with `KC_BOOTSTRAP_ADMIN_USERNAME` and `KC_BOOTSTRAP_ADMIN_PASSWORD` from `.env`. This admin is temporary: create a permanent one. Continue with step 3.
+
 1. Download `risk-based-authentication-<version>.jar` from the [latest release](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak-/releases/latest) and the GeoIP databases ([GeoIP Databases](#geoip-databases)). To build the JAR yourself, see [Build](#build).
 2. Mount the JAR into `/opt/keycloak/providers/` and the databases into `/opt/keycloak/data/geoip/`, as in the reference setup (`docker-compose.yml`):
 
@@ -86,6 +94,8 @@ Test realm setup with default settings. For production, see [Installation](#inst
    ```sql
    SELECT ts, ip_address, ip_country, ua_browser FROM rba_login_history ORDER BY ts DESC LIMIT 1;
    ```
+
+   In the reference setup, open a SQL prompt with `docker compose exec db psql -U keycloak keycloak` (user and database from `.env`).
 
    If it does not, the flow binding, the RBA step or the event listener is missing.
 
