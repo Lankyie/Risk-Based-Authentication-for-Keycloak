@@ -201,13 +201,13 @@ Every table and every key contains `REALM_ID`. Statistics, history and TOFU are 
 
 All configuration is server-wide: the engine, the thresholds, rejection on or off, the TOFU mode, threshold and MFA threshold, the statistics window, the rebuild and retention intervals, the retention period, `max-history-rows`, the GeoIP files and their reload interval, and `rtt-enabled`. The values are read once, in the `init` of each factory, and validated. An invalid value stops Keycloak from starting. Each factory logs the effective values in its start line. The keys belong to two scopes, `authenticator/rba-authenticator` and `jpa-entity-provider/rba-entity-provider`.
 
-A change takes effect at the next start of a node. The nodes of a cluster must be started with the same values ([§4](#4-cluster)). The event detail `rba-model` shows for every login which engine computed the score ([§5.6](#56-observability)).
+A change takes effect at the next start of a node. The nodes of a cluster must be started with the same values ([§4](#4-cluster)). The event detail `rba-model` shows which engine computed the score of a login ([§5.6](#56-observability)).
 
 The README lists every setting with its default.
 
 ### 5.6 Observability
 
-Every login that reaches the risk step carries event details:
+The risk step adds event details to the Keycloak event of its request:
 
 | Detail | Content | Set when |
 |---|---|---|
@@ -217,5 +217,7 @@ Every login that reaches the risk step carries event details:
 | `rba-score` | the score, six decimal places | an engine returned a score |
 | `rba-user-rows` | rows of the user that were loaded | the history was loaded |
 | `rba-tofu-mode` | TOFU mode | the user has fewer than `tofu-threshold` rows |
+
+The details are stored with the event only if the login finishes in the same request, so for `ALLOW` and for denials. After `MFA`, the OTP page is answered in a second request, and the `LOGIN` event written there does not carry them.
 
 The decision line `RBA decision: …` is logged at DEBUG for `ALLOW` and at INFO otherwise. A rejection adds a WARN line. The realm checks from [§3.2](#32-login-path) are logged once per realm and node. A failed statistics load and a failed GeoIP source are logged at most once every five minutes, per realm and node for the statistics and per node for GeoIP, with the number of failures suppressed in between. The first successful attempt afterwards logs a `recovered` line at INFO. The README explains how to evaluate the details (Logging and events) and lists the log lines (Behaviour on failure).

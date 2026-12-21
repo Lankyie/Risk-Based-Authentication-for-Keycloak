@@ -8,6 +8,7 @@
 - [Help and Community](#help-and-community)
 - [Installation](#installation)
   - [Compatibility](#compatibility)
+    - [Keycloak 26.2 and older](#keycloak-262-and-older)
   - [GeoIP Databases](#geoip-databases)
   - [Build](#build)
   - [Activation Checklist](#activation-checklist)
@@ -59,7 +60,7 @@ For information about the engines, loading, their integration, and more, see [EN
 For the extension architecture, see [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Quick start
-Test realm setup with default settings. For production, see [Installation](#installation).
+Test realm setup with default settings, for Keycloak 26.3 and newer. On an older version, read [Keycloak 26.2 and older](#keycloak-262-and-older) first. For production, see [Installation](#installation).
 
 Steps 1 and 2 add the extension to an existing Keycloak. To try it with the reference setup of this repository instead (PostgreSQL, `geoipupdate` and Keycloak in Docker Compose), you need Docker with Compose and JDK 21. Copy `.env.example` to `.env`, set the passwords and your MaxMind account ID and license key ([GeoIP Databases](#geoip-databases)), then create the database directory, build and start:
 
@@ -84,9 +85,10 @@ The script builds the JAR, copies it to `keycloak/providers/` and starts the sta
 3. Set up the realm in the Admin Console:
    1. Enable the event listener `rba-history-writer` (**Realm settings**, **Events**). Keep the existing listeners.
    2. Duplicate the `browser` flow. In its forms sub-flow, add `Risk-based Authentication` after `Username Password Form` as **Required**.
-   3. In the conditional OTP sub-flow, replace `Condition - user configured` with `Condition - RBA requires MFA`. Conditions are combined with AND, so keeping both skips the second factor for users without OTP.
-   4. Enable the required action **Configure OTP**.
-   5. Bind the copy as browser flow. Binding changes the login of every user in the realm, so review the flow first ([Authentication Flow Layout](#authentication-flow-layout)).
+   3. In the sub-flow `Browser - Conditional 2FA` below it, delete `Condition - user configured` and add `Condition - RBA requires MFA` as **Required**. Conditions are combined with AND, so keeping both skips the second factor for users without OTP.
+   4. In the same sub-flow, change `OTP Form` from **Alternative** to **Required**. Otherwise users without OTP cannot log in.
+   5. Enable the required action **Configure OTP**.
+   6. Bind the copy as browser flow. Binding changes the login of every user in the realm, so review the flow first ([Authentication Flow Layout](#authentication-flow-layout)).
 
    The [Activation Checklist](#activation-checklist) shows how to verify each step.
 
@@ -108,19 +110,38 @@ Report a security problem: see [SECURITY.md](SECURITY.md).
 Issues: [GitHub Issues](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak/issues). Do not report security problems there.
 
 Known issues:
+- **The `LOGIN` event of a login with an OTP page carries no `rba-*` details.** The OTP prompt and the OTP enrolment are answered in a second request, and Keycloak writes the event there. The decision itself, the second factor and the history row are not affected. The server log has the decision ([Logging and events](#logging-and-events)).
 - **Only the browser flow is supported.** Risk scoring is supported and tested in the browser login flow only. Other flows, such as direct grant, are not yet supported. A session continued through the SSO cookie is not scored: someone with a valid session is already authenticated, and only the credential login is evaluated (see [Authentication Flow Layout](#authentication-flow-layout)). Scoring of SSO continuations is planned for a later version.
 
 # Installation
 ## Compatibility
-CI (`.github/workflows/ciTesting.yaml`) builds and tests every commit with JDK 21. The persistence tests there run against H2. End-to-end runs use Keycloak 26.1.4 with PostgreSQL 16 (`docker-compose.yml`). Anything not listed as tested here is untested, not unsupported.
+This README describes Keycloak 26.3 and newer. The latest version tested is 26.8.4. Older versions work with the changes under [Keycloak 26.2 and older](#keycloak-262-and-older).
 
 | Component | Tested | Notes |
 |---|---|---|
-| Keycloak | 26.1.4 | Built against this version. Other versions are untested. |
+| Keycloak | 26.8.4, 26.7.5, 26.6.4, 26.5.7, 26.4.7, 26.3.5 | Set up as described in this README. |
+| | 26.2.5, 26.1.4, 26.0.8, 25.0.6 | [Different setup](#keycloak-262-and-older). |
+| | 24.0.5 | Does not start with the extension: the official image runs on Java 17. |
 | Java | 21 | The JAR is compiled for Java 21. Keycloak must run on Java 21 or newer. |
 | Database | PostgreSQL 16 | Reference setup. |
 | | H2 | Automated tests only. Keycloak itself does not support H2 in production. |
 | | MySQL, MariaDB, Oracle, Microsoft SQL Server | Untested. The tables are created through Liquibase, as Keycloak creates its own. The statistics maintenance (`VACUUM (ANALYZE)`) runs on PostgreSQL only and is skipped elsewhere. |
+
+The Keycloak versions were tested by hand in the official container image with PostgreSQL 16, with the JAR of release 0.1.0 (built against Keycloak 26.1.4) and with a development build against 26.8.4.
+
+The build uses Keycloak 26.8.4. CI (`.github/workflows/ciTesting.yaml`) builds and tests every commit against that version with JDK 21, with the persistence tests on H2. Anything not listed as tested here is untested, not unsupported.
+
+### Keycloak 26.2 and older
+
+> [!WARNING]
+> Write the options with single hyphens. Keycloak up to 26.2 ignores the format with `--` without a message, and the extension runs with its defaults.
+
+| | Keycloak 26.3 and newer | Keycloak 26.2 and older |
+|---|---|---|
+| Options of the authenticator | `--spi-authenticator--rba-authenticator--<property>=` | `--spi-authenticator-rba-authenticator-<property>=` |
+| Options for statistics and retention | `--spi-jpa-entity-provider--rba-entity-provider--<property>=` | `--spi-jpa-entity-provider-rba-entity-provider-<property>=` |
+| Switch for the RTT endpoint | `--spi-realm-restapi-extension--rba-rtt--enabled=` | `--spi-realm-restapi-extension-rba-rtt-enabled=` |
+| Conditional sub-flow in a copy of the `browser` flow | `Browser - Conditional 2FA`, `OTP Form` is **Alternative** and must be changed to **Required** | `Browser - Conditional OTP`, `OTP Form` is already **Required** |
 
 ## GeoIP Databases
 The country and ASN features come from two MaxMind GeoLite databases, read as local files. Without them no login can be scored, and every login is escalated: second factor where one is configured, denial otherwise.
@@ -158,7 +179,7 @@ Each step fails silently when missed.
 | 3 | Own copy of the browser flow bound | The realm's browser flow is the copy | No scoring |
 | 4 | `Risk-based Authentication` in the forms sub-flow after the password form, **Required** | History row after login | No scoring. As *Alternative*, the step is skipped |
 | 5 | No **Required** execution at the top level of the flow | No `REQUIRED and ALTERNATIVE elements at same level!` in the log | Cookie SSO disabled. With the RBA step at the top level, every login fails |
-| 6 | Conditional sub-flow after the RBA step with `Condition - RBA requires MFA` and `OTP Form`, without `Condition - user configured` | Decision `MFA` shows the OTP prompt | Decision `MFA` behaves like `ALLOW` |
+| 6 | Conditional sub-flow after the RBA step with `Condition - RBA requires MFA` and `OTP Form`, both **Required**, without `Condition - user configured` | Decision `MFA` shows the OTP prompt, and a user without OTP gets the OTP setup | Decision `MFA` behaves like `ALLOW`. If only `Condition - user configured` is left in, this affects users without OTP. With `OTP Form` as *Alternative*, the default in a copy of the `browser` flow, users without OTP get an error page (HTTP 400) and the log shows `KC-SERVICES0013: Failed authentication` |
 | 7 | Required action **Configure OTP** enabled | A user without OTP gets the OTP setup | Users without OTP fail at the OTP step, in a new realm all of them |
 | 8 | *(measurement)* **Save events** on | Stored login events carry `rba-outcome` | Decisions only in the server log. Logged once per realm and node |
 | 9 | *(RTT only)* `rtt-enabled=true`, `RBA RTT Prepare` directly before the password form, login theme `rba-rtt` or `scripts=js/rba-rtt.js` in your own theme | Login page and retry page load `js/rba-rtt.js` | Every login gets the RTT sentinel |
@@ -197,7 +218,7 @@ Each item corresponds to a failure that is otherwise invisible.
 | 4 | Test login, then a second client in the same browser session | Exactly one new row in `rba_login_history`. The SSO login adds none |
 | 5 | Login from a different network | A different `ip_address` value |
 | 6 | After the first rebuild | `rba_stat_global` holds a row for the realm with plausible counts |
-| 7 | First login of a test user without OTP | OTP setup is shown, and the event carries `rba-user-rows=0`. A failure at the OTP step means *Configure OTP* is disabled (checklist step 7) |
+| 7 | First login of a test user without OTP | OTP setup is shown, and the log line `RBA decision: …` ends with `user_rows=0`. A failure at the OTP step means *Configure OTP* is disabled (checklist step 7) or `OTP Form` is not **Required** (checklist step 6) |
 
 # Operation
 ## Choosing an engine
@@ -287,7 +308,7 @@ What it costs:
 With `de.jlu.rba` at `DEBUG`, a login without a measurement logs `RBA RTT: measurement unresolved for realm=… user=…: reason=…`. Reasons: `MISSING_FIELD`, `INVALID_NONCE`, `UNKNOWN_NONCE`, `IP_MISMATCH`, `INCOMPLETE_ROUNDS`, `IMPLAUSIBLE`, `STORE_UNAVAILABLE`. `MISSING_FIELD` on nearly every login means the script is not delivered.
 
 ## Logging and events
-Every login that reaches the risk step writes these details into the Keycloak event. They are queryable once **Save events** is on (checklist step 8).
+The risk step writes these details into the Keycloak event of its request. They are queryable once **Save events** is on (checklist step 8).
 
 | Detail | Values | Meaning |
 |---|---|---|
@@ -300,7 +321,7 @@ Every login that reaches the risk step writes these details into the Keycloak ev
 
 Denials are `LOGIN_ERROR` events with the error `rba_rejected` (score above the reject threshold) or `rba_source_unavailable` (see [Behaviour on failure](#behaviour-on-failure)). The user sees "Invalid username or password" in both cases. Neither counts towards Keycloak's brute-force protection.
 
-**MFA rate by cause.** The pair of outcome and decision separates risk from defects. `(SCORED, MFA)` is risk. `(TOFU, MFA)` is a new user. `(SCORING_FAILED, MFA)` is a defect. A rising MFA rate looks the same in all three cases if you only count prompts. On PostgreSQL:
+**MFA rate by cause.** The pair of outcome and decision separates risk from defects. `(SCORED, MFA)` is risk. `(TOFU, MFA)` is a new user. `(SCORING_FAILED, MFA)` is a defect. A rising MFA rate looks the same in all three cases if you only count prompts. Count these pairs in the log lines. The events give the other decisions and, as rows without an outcome, the logins with an OTP page together with those continued through SSO. On PostgreSQL:
 
 ```sql
 SELECT d ->> 'rba-outcome' AS outcome, d ->> 'rba-decision' AS decision, count(*)
@@ -352,7 +373,7 @@ GeoIP files that appear or are repaired later are picked up by the next reload. 
 3. Start. Schema changes are applied by the extension's Liquibase changelog at startup.
 4. Check the startup lines and run the [Post-install verification](#post-install-verification).
 
-Upgrading Keycloak: the extension uses SPIs that Keycloak treats as internal and may change without notice. Test every new Keycloak version before production ([Compatibility](#compatibility)).
+Upgrading Keycloak: the extension uses SPIs that Keycloak treats as internal and may change without notice. Test every new Keycloak version before production ([Compatibility](#compatibility)). An upgrade from 26.1.4 to 26.8.4 on the same database was tested once: the flow and the history were kept, and the next login was scored. When you move from 26.2 or older to a newer version, the options with single hyphens keep working. Change them to the format with `--` after the upgrade, not before ([Keycloak 26.2 and older](#keycloak-262-and-older)).
 
 Removing the extension: the five `RBA_*` tables and the extension's Liquibase changelog table `DATABASECHANGELOG_RBA_ENTITY` stay in the database. Drop them yourself if you want the data gone.
 
@@ -361,17 +382,20 @@ All settings are server-wide and apply to every realm. They are read once at sta
 
 | Scope | Provider | Option prefix |
 |---|---|---|
-| `authenticator` | `rba-authenticator` | `--spi-authenticator-rba-authenticator-<property>=` |
-| `jpa-entity-provider` | `rba-entity-provider` | `--spi-jpa-entity-provider-rba-entity-provider-<property>=` |
+| `authenticator` | `rba-authenticator` | `--spi-authenticator--rba-authenticator--<property>=` |
+| `jpa-entity-provider` | `rba-entity-provider` | `--spi-jpa-entity-provider--rba-entity-provider--<property>=` |
 | `authenticator` | `rba-rtt-prepare` | no settings of its own |
 | `realm-restapi-extension` | `rba-rtt` | no settings of its own |
+
+> [!WARNING]
+> Keycloak 26.2 and older need single hyphens instead of `--` and ignore this format without a message ([Keycloak 26.2 and older](#keycloak-262-and-older)).
 
 Use the `--spi-…` options. The mapping of provider IDs with hyphens to `KC_SPI_…` environment variables has changed between Keycloak releases.
 
 A key on the wrong scope or with a typo is ignored without a message. Check the effective values in the startup lines `RBA initialized: …` (authenticator scope) and `RBA configuration: …` (statistics and retention). [ARCHITECTURE.md](docs/ARCHITECTURE.md#55-configuration) explains how the settings are read.
 
 ## Authenticator scope
-`--spi-authenticator-rba-authenticator-<property>=`
+`--spi-authenticator--rba-authenticator--<property>=`
 
 | Property | Description | Default | Rejected at startup if |
 |---|---|---|---|
@@ -391,7 +415,7 @@ A key on the wrong scope or with a typo is ignored without a message. Check the 
 There is no reject threshold for TOFU, because TOFU never denies. `tofu-risk-threshold-reject-logins` and `tofu-risk-threshold-reject-logins-activated` are ignored and logged as a warning.
 
 ## Statistics and retention
-`--spi-jpa-entity-provider-rba-entity-provider-<property>=`
+`--spi-jpa-entity-provider--rba-entity-provider--<property>=`
 
 | Property | Description | Default | Rejected at startup if |
 |---|---|---|---|
@@ -403,7 +427,7 @@ There is no reject threshold for TOFU, because TOFU never denies. `tofu-risk-thr
 Rebuild and deletion also run once at startup. The rebuild runs on one node per interval and is skipped at startup when the aggregate is younger than half the interval.
 
 ## RTT providers
-`RBA RTT Prepare` and the endpoint `rba-rtt` read `rtt-enabled` from the `rba-authenticator` scope. `rtt-enabled` in their own scopes is ignored and logged as a warning. `--spi-realm-restapi-extension-rba-rtt-enabled=false` keeps Keycloak from loading the endpoint at all. It is a build-time option. Combine it with `rtt-enabled=false`, otherwise every login gets the RTT sentinel.
+`RBA RTT Prepare` and the endpoint `rba-rtt` read `rtt-enabled` from the `rba-authenticator` scope. `rtt-enabled` in their own scopes is ignored and logged as a warning. `--spi-realm-restapi-extension--rba-rtt--enabled=false` keeps Keycloak from loading the endpoint at all. It is a build-time option. Combine it with `rtt-enabled=false`, otherwise every login gets the RTT sentinel.
 
 # Data protection and retention
 IP addresses, ASN, country and User-Agent strings can be personal data. Processing them must be covered by your records of processing and your retention policy. The data serves to assess login risk.

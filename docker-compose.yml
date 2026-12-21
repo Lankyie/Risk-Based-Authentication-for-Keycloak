@@ -14,7 +14,7 @@ services:
       retries: 20
 
   keycloak-dev:
-    image: quay.io/keycloak/keycloak:26.1.4
+    image: quay.io/keycloak/keycloak:26.8.4
     depends_on:
       db:
         condition: service_healthy
