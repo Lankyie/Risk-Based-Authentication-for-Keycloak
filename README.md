@@ -1,6 +1,6 @@
-[![Release](https://img.shields.io/github/v/release/Lankyie/Risk-Based-Authentication-for-Keycloak-)](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak-/releases/latest)
-[![CI](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak-/actions/workflows/ciTesting.yaml/badge.svg)](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak-/actions/workflows/ciTesting.yaml)
-[![License](https://img.shields.io/github/license/Lankyie/Risk-Based-Authentication-for-Keycloak-)](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak-/blob/main/LICENSE)
+[![Release](https://img.shields.io/github/v/release/Lankyie/Risk-Based-Authentication-for-Keycloak)](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak/releases/latest)
+[![CI](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak/actions/workflows/ciTesting.yaml/badge.svg)](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak/actions/workflows/ciTesting.yaml)
+[![License](https://img.shields.io/github/license/Lankyie/Risk-Based-Authentication-for-Keycloak)](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak/blob/main/LICENSE)
 
 # Table of Contents
 - [How it works](#how-it-works)
@@ -70,7 +70,7 @@ mkdir -p geoip-data
 
 The script builds the JAR, copies it to `keycloak/providers/` and starts the stack. `geoipupdate` downloads the databases into `geoip-data/`. If the directory does not exist, Docker creates it owned by `root`, and placing database files there by hand needs `root`. The Admin Console is then at `http://localhost:8082/admin`. Log in with `KC_BOOTSTRAP_ADMIN_USERNAME` and `KC_BOOTSTRAP_ADMIN_PASSWORD` from `.env`. This admin is temporary: create a permanent one. Continue with step 3.
 
-1. Download `risk-based-authentication-<version>.jar` from the [latest release](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak-/releases/latest) and the GeoIP databases ([GeoIP Databases](#geoip-databases)). To build the JAR yourself, see [Build](#build).
+1. Download `risk-based-authentication-<version>.jar` from the [latest release](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak/releases/latest) and the GeoIP databases ([GeoIP Databases](#geoip-databases)). To build the JAR yourself, see [Build](#build).
 2. Mount the JAR into `/opt/keycloak/providers/` and the databases into `/opt/keycloak/data/geoip/`, as in the reference setup (`docker-compose.yml`):
 
    ```yaml
@@ -105,7 +105,7 @@ Documentation: this README, with details in [ARCHITECTURE.md](docs/ARCHITECTURE.
 
 Report a security problem: see [SECURITY.md](SECURITY.md).
 
-Issues: [GitHub Issues](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak-/issues). Do not report security problems there.
+Issues: [GitHub Issues](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak/issues). Do not report security problems there.
 
 Known issues:
 - **Only the browser flow is supported.** Risk scoring is supported and tested in the browser login flow only. Other flows, such as direct grant, are not yet supported. A session continued through the SSO cookie is not scored: someone with a valid session is already authenticated, and only the credential login is evaluated (see [Authentication Flow Layout](#authentication-flow-layout)). Scoring of SSO continuations is planned for a later version.
@@ -137,7 +137,7 @@ Changed files are reloaded every `geoip-reload-interval-minutes` (default 15) wi
 This product includes GeoLite data created by MaxMind, available from [https://www.maxmind.com](https://www.maxmind.com). The databases are not distributed with this extension. Each operator downloads them under their own MaxMind account.
 
 ## Build
-Every [release](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak-/releases) carries the built JAR. Building it yourself requires JDK 21.
+Every [release](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak/releases) carries the built JAR. Building it yourself requires JDK 21.
 
 ```shell
 cd rba-provider

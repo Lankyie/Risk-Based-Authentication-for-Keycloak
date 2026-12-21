@@ -7,7 +7,7 @@ The extension is developed as part of a master's thesis and maintained by one pe
 ## Reporting a vulnerability
 
 Do not report vulnerabilities in public issues, discussions or pull requests. Report them privately:
-- through GitHub: [Report a vulnerability](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak-/security/advisories/new)
+- through GitHub: [Report a vulnerability](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak/security/advisories/new)
 - or by email to rba-security@proton.me
 
 Send one vulnerability per report and include:
