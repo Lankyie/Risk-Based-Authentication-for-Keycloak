@@ -88,4 +88,8 @@ public final class TestConfigScope implements Config.Scope {
     public Set<String> getPropertyNames() {
         return Set.copyOf(values.keySet());
     }
+
+    public Config.Scope root() {
+        return this;
+    }
 }
