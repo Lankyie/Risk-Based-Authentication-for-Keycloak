@@ -26,7 +26,7 @@ jobs:
 
       - name: Build and verify
         working-directory: rba-provider
-        run: ./mvnw -B verify
+        run: ./mvnw -B -s ../.github/maven-settings.xml verify
 
       - name: Upload Surefire reports on failure
         if: failure()
