@@ -18,7 +18,7 @@ class RttScriptContractTest {
     void scriptContainsExactProtocolNamesFromRttConstants() throws IOException {
         String js;
         try (InputStream in = getClass().getClassLoader().getResourceAsStream(SCRIPT_PATH)) {
-            assertNotNull(in, "Script not found in the classpath: " + SCRIPT_PATH);
+            assertNotNull(in, "Script not found on the classpath: " + SCRIPT_PATH);
             js = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
 

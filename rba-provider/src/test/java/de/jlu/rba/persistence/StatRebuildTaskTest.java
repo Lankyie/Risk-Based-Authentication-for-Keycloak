@@ -60,7 +60,7 @@ class StatRebuildTaskTest extends PersistenceTestBase {
                 assertEquals(
                                 freshTime,
                                 getWindowEnd(realmId),
-                                "WINDOW_END darf sich bei frischem Realm nicht verändern");
+                                "WINDOW_END should not be changed on a new realm");
         }
 
         @Test
@@ -98,7 +98,7 @@ class StatRebuildTaskTest extends PersistenceTestBase {
                 assertNotNull(newWindowEnd);
                 assertTrue(
                                 newWindowEnd > windowEnd,
-                                "Realm is right at the freshness threshold and must be recalculated");
+                                "Realm is right at the freshness threshold and must be rebuilt");
         }
 
         @Test
@@ -133,7 +133,7 @@ class StatRebuildTaskTest extends PersistenceTestBase {
 
                 assertNotNull(
                                 getWindowEnd(realmId),
-                                "A missing entry must trigger a rebuild and create the line");
+                                "A missing entry must trigger a rebuild and create the row");
         }
 
         @Test
@@ -158,11 +158,11 @@ class StatRebuildTaskTest extends PersistenceTestBase {
                 assertEquals(
                                 freshTime,
                                 getWindowEnd(freshRealm),
-                                "New realm must be skipped.");
+                                "Fresh realm must be skipped");
 
                 assertTrue(
                                 getWindowEnd(staleRealm) > staleTime,
-                                "Outdated realm must be recalculated");
+                                "Outdated realm must be rebuilt");
         }
 
         @Test
