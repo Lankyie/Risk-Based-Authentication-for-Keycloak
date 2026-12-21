@@ -12,6 +12,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
+    strategy:
+      fail-fast: false
+      matrix:
+        keycloak-version: ["26.1.4", "26.3.5", "26.8.4"]
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -26,12 +31,12 @@ jobs:
 
       - name: Build and verify
         working-directory: rba-provider
-        run: ./mvnw -B -s ../.github/maven-settings.xml verify
+        run: ./mvnw -B -s ../.github/maven-settings.xml -Dkeycloak.version=${{ matrix.keycloak-version }} verify
 
       - name: Upload Surefire reports on failure
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: surefire-reports
+          name: surefire-reports-${{ matrix.keycloak-version }}
           path: rba-provider/target/surefire-reports/
           if-no-files-found: ignore
