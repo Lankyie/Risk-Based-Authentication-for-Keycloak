@@ -18,7 +18,7 @@ class RttScriptContractTest {
     void scriptContainsExactProtocolNamesFromRttConstants() throws IOException {
         String js;
         try (InputStream in = getClass().getClassLoader().getResourceAsStream(SCRIPT_PATH)) {
-            assertNotNull(in, "Skript nicht im Classpath gefunden: " + SCRIPT_PATH);
+            assertNotNull(in, "Script not found in the classpath: " + SCRIPT_PATH);
             js = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
 
@@ -32,7 +32,7 @@ class RttScriptContractTest {
 
             assertTrue(
                     js.contains(expectedLiteral),
-                    () -> "Protokollname fehlt oder weicht ab in %s für %s (erwartetes Literal: %s)"
+                    () -> "Protocol name is missing or differs in %s for %s (expected literal: %s)"
                             .formatted(SCRIPT_PATH, constantName, expectedLiteral));
         }
     }

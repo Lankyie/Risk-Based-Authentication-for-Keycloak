@@ -2,6 +2,7 @@ package de.jlu.rba.authentication;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -24,8 +25,8 @@ import ua_parser.Parser;
 class RbaAuthenticatorFactoryTest {
 
         private static final String MAX_HISTORY_ROWS = "max-history-rows";
-        private static final String TOFU_THRESHOLD = "tofu-threshold";
-        private static final String TOFU_MODE = "tofu-mode";
+        private static final String TOFU_THRESHOLD = RiskStepSettings.KEY_TOFU_THRESHOLD;
+        private static final String TOFU_MODE = RiskStepSettings.KEY_TOFU_MODE;
         private static final String GEOIP_INTERVAL = "geoip-reload-interval-minutes";
         private static final String RTT_ENABLED = "rtt-enabled";
 
@@ -80,7 +81,9 @@ class RbaAuthenticatorFactoryTest {
                 RbaAuthenticatorFactory factory = initializedFactory(
                                 new TestConfigScope());
 
-                assertEquals(12, tofuPolicy(factory).threshold());
+                assertEquals(
+                                RiskStepSettings.BUILT_IN_DEFAULTS.tofuThreshold(),
+                                tofuPolicy(factory).threshold());
         }
 
         @Test
@@ -101,9 +104,12 @@ class RbaAuthenticatorFactoryTest {
                                                 new TestConfigScope()
                                                                 .withInt(TOFU_THRESHOLD, 0)));
 
-                assertEquals(
-                                "RBA: tofu-threshold must be positive, got 0",
-                                exception.getMessage());
+                InvalidRiskStepSettingsException cause = assertInstanceOf(
+                                InvalidRiskStepSettingsException.class,
+                                exception.getCause());
+                assertEquals(TOFU_THRESHOLD, cause.key());
+                assertEquals("0", cause.rawValue());
+                assertTrue(exception.getMessage().contains(TOFU_THRESHOLD));
         }
 
         @Test
@@ -116,9 +122,12 @@ class RbaAuthenticatorFactoryTest {
                                                 new TestConfigScope()
                                                                 .withInt(TOFU_THRESHOLD, -1)));
 
-                assertEquals(
-                                "RBA: tofu-threshold must be positive, got -1",
-                                exception.getMessage());
+                InvalidRiskStepSettingsException cause = assertInstanceOf(
+                                InvalidRiskStepSettingsException.class,
+                                exception.getCause());
+                assertEquals(TOFU_THRESHOLD, cause.key());
+                assertEquals("-1", cause.rawValue());
+                assertTrue(exception.getMessage().contains(TOFU_THRESHOLD));
         }
 
         @Test
@@ -166,7 +175,9 @@ class RbaAuthenticatorFactoryTest {
                 RbaAuthenticatorFactory factory = initializedFactory(
                                 new TestConfigScope());
 
-                assertEquals(TofuMode.REQUIRE_MFA, tofuPolicy(factory).mode());
+                assertEquals(
+                                RiskStepSettings.BUILT_IN_DEFAULTS.tofuMode(),
+                                tofuPolicy(factory).mode());
         }
 
         @Test
@@ -188,7 +199,30 @@ class RbaAuthenticatorFactoryTest {
                                                 new TestConfigScope()
                                                                 .with(TOFU_MODE, "UNKNOWN_MODE")));
 
+                InvalidRiskStepSettingsException cause = assertInstanceOf(
+                                InvalidRiskStepSettingsException.class,
+                                exception.getCause());
+                assertEquals(TOFU_MODE, cause.key());
+                assertEquals("UNKNOWN_MODE", cause.rawValue());
                 assertTrue(exception.getMessage().contains(TOFU_MODE));
+        }
+
+        @Test
+        void rejectsNonStrictBooleanRejectActivated() {
+                RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
+
+                IllegalStateException exception = assertThrows(
+                                IllegalStateException.class,
+                                () -> factory.init(
+                                                new TestConfigScope()
+                                                                .with(RiskStepSettings.KEY_THRESHOLD_REJECT_ENABLED,
+                                                                                "yes")));
+
+                InvalidRiskStepSettingsException cause = assertInstanceOf(
+                                InvalidRiskStepSettingsException.class,
+                                exception.getCause());
+                assertEquals(RiskStepSettings.KEY_THRESHOLD_REJECT_ENABLED, cause.key());
+                assertEquals("yes", cause.rawValue());
         }
 
         @Test

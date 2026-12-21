@@ -3,10 +3,7 @@ package de.jlu.rba.authentication;
 import java.io.File;
 import java.io.IOException;
 import java.time.Duration;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 
 import org.jboss.logging.Logger;
 import org.keycloak.Config.Scope;
@@ -17,12 +14,12 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.models.utils.KeycloakModelUtils;
 import org.keycloak.provider.ProviderConfigProperty;
+import org.keycloak.provider.ProviderConfigurationBuilder;
 import org.keycloak.timer.TimerProvider;
 
 import de.jlu.rba.RbaVersion;
 import de.jlu.rba.geoip.GeoIpComponent;
 import de.jlu.rba.geoip.GeoIpService;
-import de.jlu.rba.model.decision.Thresholds;
 import de.jlu.rba.model.decision.TofuMode;
 import de.jlu.rba.model.decision.TofuPolicy;
 import de.jlu.rba.model.engine.ExtendRiskEngine;
@@ -56,13 +53,9 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
     private GeoIpComponent geoIpComponent;
 
     private static final String MAX_HISTORY_ROWS = "max-history-rows";
-    private static final String TOFU_MODE = "tofu-mode";
-    private static final String TOFU_THRESHOLD = "tofu-threshold";
     private static final String GEOIP_RELOAD_TASK = "rba-geoip-reload";
-    private static final String RISK_THRESHOLD_MFA = "risk-threshold-mfa";
-    private static final String RISK_THRESHOLD_REJECT_LOGINS = "risk-threshold-reject-logins";
-    private static final String RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED = "risk-threshold-reject-logins-activated";
-    private static final String RBA_MODEL = "rba-model";
+    private static final String GEOIP_RELOAD_INTERVAL_MINUTES = "geoip-reload-interval-minutes";
+    private static final String TOFU_PREFIX = "tofu-";
 
     private int maxHistoryRows;
     private RttMeasurementProvider rttMeasurementProvider;
@@ -72,18 +65,10 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
     private TofuPolicy tofuPolicy;
     private volatile KeycloakSessionFactory sessionFactory;
     private TransactionRunner transactionRunner;
+    private volatile List<ProviderConfigProperty> configProperties = List.of();
 
     private static final int DEFAULT_MAX_HISTORY_ROWS = 10_000;
     private static final int DEFAULT_GEOIP_RELOAD_INTERVAL_MINUTES = 15;
-    private static final int DEFAULT_TOFU_THRESHOLD = 12;
-    private static final double DEFAULT_RISK_THRESHOLD_MFA = 0.5;
-    private static final double DEFAULT_RISK_THRESHOLD_REJECT_LOGINS = 0.8;
-    private static final boolean DEFAULT_RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED = false;
-    private static final String DEFAULT_SCORING_ENGINE = "EXTEND";
-
-    private static final String TOFU_PREFIX = "tofu-";
-    private static final String GEOIP_RELOAD_INTERVAL_MINUTES = "geoip-reload-interval-minutes";
-    private static final List<String> SUPPORTED_MODELS = List.of("SIMPLE", "EXTEND", "FNN");
 
     @Override
     public Authenticator create(KeycloakSession session) {
@@ -150,11 +135,15 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
         }
         maxHistoryRows = maxRows;
 
-        int tofuThreshold = config.getInt(TOFU_THRESHOLD, DEFAULT_TOFU_THRESHOLD);
-        if (tofuThreshold <= 0) {
-            throw new IllegalStateException("RBA: " + TOFU_THRESHOLD + " must be positive, got " + tofuThreshold);
+        warnIgnoredTofuRejectKeys(config);
+
+        RiskStepSettings serverDefaults;
+        try {
+            serverDefaults = RiskStepSettings.parse(config::get, RiskStepSettings.BUILT_IN_DEFAULTS);
+        } catch (InvalidRiskStepSettingsException e) {
+            throw new IllegalStateException("RBA Config invalid configuration: " + e.getMessage(), e);
         }
-        TofuMode tofuMode = parseTofuMode(config.get(TOFU_MODE, TofuMode.REQUIRE_MFA.name()));
+        this.configProperties = buildConfigProperties(serverDefaults);
 
         FeatureWeightings weightings;
         try {
@@ -163,7 +152,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
             throw new IllegalStateException("RBA: failed to initialize default feature weightings.", e);
         }
 
-        RiskEngine engine = createEngine(config, RBA_MODEL, DEFAULT_SCORING_ENGINE, weightings);
+        RiskEngine engine = createEngine(serverDefaults.engine(), weightings);
         if (engine instanceof FnnRiskEngine) {
             logger.warn(
                     "RBA FNN model=FNN is not production-ready - weights are fitted to another population (thresholds uncalibrated after switching), floor ~500 users, published model is own attack surface. See README warning 'Limits of the bundled FNN model' before enabling.");
@@ -179,16 +168,17 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
             }
         }
 
-        scoringModel = new ScoringModel(engine, readThresholds(config, ""));
-        tofuPolicy = new TofuPolicy(tofuMode, tofuThreshold,
-                new ScoringModel(new SimpleRiskEngine(weightings), readTofuThresholds(config)));
+        scoringModel = new ScoringModel(engine, serverDefaults.thresholds());
+        tofuPolicy = new TofuPolicy(serverDefaults.tofuMode(), serverDefaults.tofuThreshold(),
+                new ScoringModel(new SimpleRiskEngine(weightings), serverDefaults.tofuThresholds()));
 
         logger.infof(
                 "RBA initialized: version=%s, model=%s, mfa-threshold=%.3f, reject-threshold=%.3f, reject-activated=%s, rtt-enabled=%s, tofu-mode=%s, tofu-threshold=%d,"
-                + " tofu-risk-threshold-mfa=%.3f, max-history-rows=%d, geoip-reload-interval-minutes=%d, geoip-country-db=%s, geoip-asn-db=%s",
+                        + " tofu-risk-threshold-mfa=%.3f, max-history-rows=%d, geoip-reload-interval-minutes=%d, geoip-country-db=%s, geoip-asn-db=%s",
                 RbaVersion.current(), engine.modelId(), scoringModel.thresholds().mfaThreshold(),
                 scoringModel.thresholds().rejectThreshold(),
-                scoringModel.thresholds().rejectThresholdEnabled(), rttEnabled, tofuMode, tofuThreshold,
+                scoringModel.thresholds().rejectThresholdEnabled(), rttEnabled, serverDefaults.tofuMode(),
+                serverDefaults.tofuThreshold(),
                 tofuPolicy.scoringModel().thresholds().mfaThreshold(), maxHistoryRows,
                 geoIpReloadIntervalMinutes, countryFile.getPath(), asnFile.getPath());
     }
@@ -226,7 +216,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
 
     @Override
     public boolean isConfigurable() {
-        return false;
+        return true;
     }
 
     @Override
@@ -236,7 +226,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
 
     @Override
     public List<ProviderConfigProperty> getConfigProperties() {
-        return Collections.emptyList();
+        return configProperties;
     }
 
     @Override
@@ -263,92 +253,92 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
         }
     }
 
-    private static TofuMode parseTofuMode(String raw) {
-        if (raw == null || raw.isBlank()) {
-            throw new IllegalStateException("RBA: " + TOFU_MODE + " must not be blank.");
-        }
-        try {
-            return TofuMode.valueOf(raw.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("RBA: unknown " + TOFU_MODE + " '" + raw + "', expected one of "
-                    + Arrays.toString(TofuMode.values()), e);
+    private static void warnIgnoredTofuRejectKeys(Scope config) {
+        for (String ignored : List.of(TOFU_PREFIX + RiskStepSettings.KEY_THRESHOLD_REJECT_ENABLED,
+                TOFU_PREFIX + RiskStepSettings.KEY_THRESHOLD_REJECT)) {
+            if (config.get(ignored) != null) {
+                logger.warnf("RBA TOFU '%s' is ignored. The TOFU model scores on {0, 0.5, 1} and never rejects: "
+                        + "a regular user on a new device from a new network already reaches 1.0.", ignored);
+            }
         }
     }
 
-    private static RiskEngine createEngine(Scope config, String key, String defaultEngine,
-            FeatureWeightings weightings) {
-
-        String raw = config.get(key, defaultEngine);
-
-        if (raw == null || raw.isBlank()) {
-            throw new IllegalStateException("RBA: " + key + " must not be null or blank.");
-        }
-
-        String name = raw.trim().toUpperCase(Locale.ROOT);
-
-        return switch (name) {
-            case "SIMPLE" -> new SimpleRiskEngine(weightings);
-            case "EXTEND" -> new ExtendRiskEngine(weightings);
-            case "FNN" -> {
+    private static RiskEngine createEngine(EngineKind kind, FeatureWeightings weightings) {
+        return switch (kind) {
+            case SIMPLE -> new SimpleRiskEngine(weightings);
+            case EXTEND -> new ExtendRiskEngine(weightings);
+            case FNN -> {
                 try {
                     yield new FnnRiskEngine(FnnModelLoader.loadDefault());
                 } catch (RuntimeException e) {
                     throw new IllegalStateException(
-                            "RBA: failed to initialize FNN model for " + key + "=FNN: " + e.getMessage(), e);
+                            "RBA: failed to initialize FNN model for " + RiskStepSettings.KEY_MODEL + "=FNN: "
+                                    + e.getMessage(),
+                            e);
                 }
             }
-            default -> throw new IllegalStateException(
-                    "RBA: unknown " + key + " '" + raw + "', expected one of " + SUPPORTED_MODELS);
         };
     }
 
-    private static Thresholds readThresholds(Scope config, String prefix) {
-        boolean rejectActivated = config.getBoolean(prefix + RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED,
-                DEFAULT_RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED);
-        double mfa = readThreshold(config, prefix + RISK_THRESHOLD_MFA, DEFAULT_RISK_THRESHOLD_MFA);
-        double reject = rejectActivated
-                ? readThreshold(config, prefix + RISK_THRESHOLD_REJECT_LOGINS, DEFAULT_RISK_THRESHOLD_REJECT_LOGINS)
-                : DEFAULT_RISK_THRESHOLD_REJECT_LOGINS;
+    private static List<ProviderConfigProperty> buildConfigProperties(RiskStepSettings defaults) {
+        List<String> engines = List.of(EngineKind.values()).stream().map(Enum::name).toList();
+        List<String> tofuModes = List.of(TofuMode.values()).stream().map(Enum::name).toList();
 
-        try {
-            return new Thresholds(mfa, reject, rejectActivated);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("RBA: invalid " + prefix + "risk thresholds: " + e.getMessage(), e);
-        }
-    }
+        ProviderConfigurationBuilder builder = ProviderConfigurationBuilder.create();
 
-    static Thresholds readTofuThresholds(Scope config) {
-        for (String ignored : List.of(TOFU_PREFIX + RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED,
-                TOFU_PREFIX + RISK_THRESHOLD_REJECT_LOGINS)) {
-            if (config.get(ignored) != null) {
-                logger.warnf(
-                        "RBA TOFU '%s' is ignored. The TOFU model scores on {0, 0.5, 1} and never rejects: a regular user on a new device from a new network already reaches 1.0.",
-                        ignored);
-            }
-        }
+        builder.property().name(RiskStepSettings.KEY_MODEL).label("Risk model")
+                .helpText("Engine that scores users after the TOFU phase. The engines share the score range but not "
+                        + "the score distribution, so retune the thresholds after switching. SIMPLE and FNN ignore RTT "
+                        + "measurements. Read the README section Limits of the bundled FNN model before choosing FNN.")
+                .type(ProviderConfigProperty.LIST_TYPE).options(engines).defaultValue(defaults.engine().name()).add();
 
-        double mfa = readThreshold(config, TOFU_PREFIX + RISK_THRESHOLD_MFA, DEFAULT_RISK_THRESHOLD_MFA);
-        try {
-            return Thresholds.mfaOnly(mfa);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException("RBA: invalid " + TOFU_PREFIX + "risk thresholds: " + e.getMessage(), e);
-        }
-    }
+        builder.property().name(RiskStepSettings.KEY_THRESHOLD_MFA).label("MFA risk threshold")
+                .helpText("Logins with a risk score at or above this value must pass the second factor. Decimal "
+                + "number with a dot, from 0.10 to 0.99. An invalid value makes every login through this step require the "
+                + "second factor, and users without one are denied.")
+                .type(ProviderConfigProperty.STRING_TYPE)
+                .defaultValue(String.valueOf(defaults.thresholds().mfaThreshold())).add();
 
-    private static double readThreshold(Scope config, String key, double defaultValue) {
-        String raw = config.get(key, String.valueOf(defaultValue));
+        builder.property().name(RiskStepSettings.KEY_THRESHOLD_REJECT_ENABLED).label("Reject high-risk logins")
+                .helpText("Deny logins with a risk score at or above the reject risk threshold. The user sees the "
+                + "same message as after a wrong password, and the attempt does not count towards brute force protection. "
+                + "Users in the TOFU phase are never denied by their score.")
+                .type(ProviderConfigProperty.BOOLEAN_TYPE)
+                .defaultValue(String.valueOf(defaults.thresholds().rejectThresholdEnabled())).add();
 
-        double value;
-        try {
-            value = Double.parseDouble(raw.trim());
-        } catch (NumberFormatException e) {
-            throw new IllegalStateException("RBA: " + key + " must be a valid number between " + Thresholds.MIN
-                    + " and " + Thresholds.MAX + ", got " + raw, e);
-        }
-        try {
-            return Thresholds.requireInRange("RBA: " + key, value);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalStateException(e.getMessage(), e);
-        }
+        builder.property().name(RiskStepSettings.KEY_THRESHOLD_REJECT).label("Reject risk threshold")
+                .helpText("Logins with a risk score at or above this value are denied. Only read when Reject "
+                + "high-risk logins is on. Decimal number with a dot, from 0.10 to 0.99, greater than the MFA risk threshold. "
+                + "An invalid value makes every login through this step require the second factor, and users without one are denied.")
+                .type(ProviderConfigProperty.STRING_TYPE)
+                .defaultValue(String.valueOf(defaults.thresholds().rejectThreshold())).add();
+
+        builder.property().name(RiskStepSettings.KEY_TOFU_MODE).label("TOFU mode").helpText(
+                "Decides logins of new users. A user is new while they have fewer recorded logins than the TOFU history "
+                + "threshold. A user without any recorded login always has to pass the second factor and sets one up if needed, "
+                + "whatever the mode. REQUIRE_MFA asks for the second factor on every login of a new user. LOG_AND_ALLOW lets these "
+                + "logins through without a check and records them as the user's baseline, so a stolen password works without a second "
+                + "factor until the threshold is reached. SIMPLE scores them with the SIMPLE engine against the TOFU MFA risk threshold "
+                + "and never denies. The realm must have the required action CONFIGURE_TOTP enabled, otherwise users without a second "
+                + "factor cannot log in.")
+                .type(ProviderConfigProperty.LIST_TYPE).options(tofuModes).defaultValue(defaults.tofuMode().name())
+                .add();
+
+        builder.property().name(RiskStepSettings.KEY_TOFU_THRESHOLD).label("TOFU history threshold")
+                .helpText("Number of recorded logins from which the risk model scores a user. Users with fewer are handled by "
+                + "the TOFU mode. Only successful logins within the statistics window count, as of the last statistics rebuild. "
+                + "Whole number of at least 1. With 1, only the login without any history is in the TOFU phase and the TOFU mode has "
+                + "no effect. An invalid value makes every login through this step require the second factor, and users without one are denied.")
+                .type(ProviderConfigProperty.INTEGER_TYPE).defaultValue(String.valueOf(defaults.tofuThreshold())).add();
+
+        builder.property().name(RiskStepSettings.KEY_TOFU_THRESHOLD_MFA).label("TOFU MFA risk threshold")
+                .helpText(
+                        "Only used with TOFU mode SIMPLE. New users whose SIMPLE score is at or above this value must pass the second factor. "
+                        + "A new device in a new network already scores 1.0. Decimal number with a dot, from 0.10 to 0.99. Even with another TOFU "
+                        + "mode, an invalid value makes every login through this step require the second factor, and users without one are denied.")
+                .type(ProviderConfigProperty.STRING_TYPE)
+                .defaultValue(String.valueOf(defaults.tofuThresholds().mfaThreshold())).add();
+
+        return List.copyOf(builder.build());
     }
 }

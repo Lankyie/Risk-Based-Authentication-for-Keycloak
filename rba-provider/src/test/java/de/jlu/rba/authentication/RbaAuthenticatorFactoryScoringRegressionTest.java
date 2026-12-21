@@ -21,11 +21,11 @@ import de.jlu.rba.model.engine.SimpleRiskEngine;
 
 class RbaAuthenticatorFactoryScoringRegressionTest {
 
-        private static final String RBA_MODEL = "rba-model";
+        private static final String RBA_MODEL = RiskStepSettings.KEY_MODEL;
 
-        private static final String RISK_THRESHOLD_MFA = "risk-threshold-mfa";
-        private static final String RISK_THRESHOLD_REJECT_LOGINS = "risk-threshold-reject-logins";
-        private static final String RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED = "risk-threshold-reject-logins-activated";
+        private static final String RISK_THRESHOLD_MFA = RiskStepSettings.KEY_THRESHOLD_MFA;
+        private static final String RISK_THRESHOLD_REJECT_LOGINS = RiskStepSettings.KEY_THRESHOLD_REJECT;
+        private static final String RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED = RiskStepSettings.KEY_THRESHOLD_REJECT_ENABLED;
 
         private static final double MAIN_MFA_THRESHOLD = 0.31;
         private static final double MAIN_REJECT_THRESHOLD = 0.67;
@@ -99,6 +99,11 @@ class RbaAuthenticatorFactoryScoringRegressionTest {
                                                 new TestConfigScope()
                                                                 .with(RBA_MODEL, "DOES_NOT_EXIST")));
 
+                InvalidRiskStepSettingsException cause = assertInstanceOf(
+                                InvalidRiskStepSettingsException.class,
+                                exception.getCause());
+                assertEquals(RBA_MODEL, cause.key());
+                assertEquals("DOES_NOT_EXIST", cause.rawValue());
                 assertTrue(exception.getMessage().contains(RBA_MODEL));
                 assertTrue(exception.getMessage().contains("DOES_NOT_EXIST"));
         }
@@ -157,31 +162,23 @@ class RbaAuthenticatorFactoryScoringRegressionTest {
         }
 
         @Test
-        void rejectsBlankModelName() {
-                RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
+        void blankModelNameFallsBackToBuiltInDefault() throws Exception {
+                RbaAuthenticatorFactory factory = initializedFactory(
+                                new TestConfigScope().with(RBA_MODEL, "   "));
 
-                IllegalStateException exception = assertThrows(
-                                IllegalStateException.class,
-                                () -> factory.init(
-                                                new TestConfigScope().with(RBA_MODEL, "   ")));
-
-                assertEquals(
-                                "RBA: rba-model must not be null or blank.",
-                                exception.getMessage());
+                assertInstanceOf(
+                                ExtendRiskEngine.class,
+                                scoringModel(factory).engine());
         }
 
         @Test
-        void rejectsNullModelName() {
-                RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
+        void nullModelNameFallsBackToBuiltInDefault() throws Exception {
+                RbaAuthenticatorFactory factory = initializedFactory(
+                                new TestConfigScope().with(RBA_MODEL, null));
 
-                IllegalStateException exception = assertThrows(
-                                IllegalStateException.class,
-                                () -> factory.init(
-                                                new TestConfigScope().with(RBA_MODEL, null)));
-
-                assertEquals(
-                                "RBA: rba-model must not be null or blank.",
-                                exception.getMessage());
+                assertInstanceOf(
+                                ExtendRiskEngine.class,
+                                scoringModel(factory).engine());
         }
 
         private static RbaAuthenticatorFactory initializedFactory(
