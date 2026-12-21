@@ -1,0 +1,74 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata from this file."
+type: software
+title: "Risk Based Authentication for Keycloak"
+abstract: >-
+  A Keycloak extension for risk-based authentication. For every login attempt
+  it calculates a risk score from the client IP address, its country and ASN,
+  the User-Agent and, optionally, the round-trip time. Depending on the score,
+  the login is allowed, needs a second factor, or is denied. Three risk engines
+  are included: SIMPLE and EXTEND after Wiefling et al., based on Freeman et
+  al., and FNN, a feed-forward neural network after Rotter et al. Developed as
+  part of a master's thesis at Justus Liebig University Giessen.
+authors:
+  - family-names: Glatthaar
+    given-names: Yannik
+    affiliation: Justus Liebig University Giessen
+version: 0.1.0
+date-released: 2026-12-21
+license: Apache-2.0
+repository-code: "https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak"
+keywords:
+  - Keycloak
+  - risk-based authentication
+  - adaptive authentication
+  - multi-factor authentication
+references:
+  - type: article
+    title: "Pump Up Password Security! Evaluating and Enhancing Risk-Based Authentication on a Real-World Large-Scale Online Service"
+    authors:
+      - family-names: Wiefling
+        given-names: Stephan
+      - family-names: Jørgensen
+        given-names: Paul René
+      - family-names: Thunem
+        given-names: Sigurd
+      - family-names: Lo Iacono
+        given-names: Luigi
+    journal: "ACM Transactions on Privacy and Security"
+    volume: 26
+    issue: "1"
+    year: 2022
+    doi: 10.1145/3546069
+  - type: conference-paper
+    title: "Who Are You? A Statistical Approach to Measuring User Authenticity"
+    authors:
+      - family-names: Freeman
+        given-names: David Mandell
+      - family-names: Jain
+        given-names: Sakshi
+      - family-names: Dürmuth
+        given-names: Markus
+      - family-names: Biggio
+        given-names: Battista
+      - family-names: Giacinto
+        given-names: Giorgio
+    conference:
+      name: "NDSS 2016"
+    year: 2016
+    doi: 10.14722/ndss.2016.23240
+  - type: conference-paper
+    title: "That's not you! Applying Neural Networks to Risk-Based Authentication to Detect Suspicious Logins"
+    authors:
+      - family-names: Rotter
+        given-names: Daniel
+      - family-names: Schwabe
+        given-names: Tim
+      - family-names: Dürmuth
+        given-names: Markus
+    conference:
+      name: "AISec '25"
+    start: 100
+    end: 110
+    year: 2025
+    doi: 10.1145/3733799.3762970
