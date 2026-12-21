@@ -438,6 +438,8 @@ cd rba-provider
 The core computes features, statistics and scores without Keycloak. Adapters connect it to the authenticator, the event listener, the JPA provider and the RTT endpoint. Details in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 # Citation and acknowledgements
+To cite this extension, use **Cite this repository** on the repository page. The citation data is in [CITATION.cff](CITATION.cff).
+
 [1] Stephan Wiefling, Paul René Jørgensen, Sigurd Thunem, Luigi Lo Iacono: *Pump Up Password Security! Evaluating and Enhancing Risk-Based Authentication on a Real-World Large-Scale Online Service.* ACM Transactions on Privacy and Security 26(1), Article 6, 2022. https://doi.org/10.1145/3546069
 
 [2] Stephan Wiefling, Luigi Lo Iacono, Markus Dürmuth: *Is This Really You? An Empirical Study on Risk-Based Authentication Applied in the Wild.* ICT Systems Security and Privacy Protection (IFIP SEC 2019), pp. 134–148. https://doi.org/10.1007/978-3-030-22312-0_10
