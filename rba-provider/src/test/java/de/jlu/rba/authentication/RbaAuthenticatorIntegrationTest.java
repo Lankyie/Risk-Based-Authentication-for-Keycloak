@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -17,6 +18,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -37,6 +39,7 @@ import org.keycloak.authentication.AuthenticationFlowContext;
 import org.keycloak.authentication.AuthenticationFlowError;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.events.EventBuilder;
+import org.keycloak.models.AuthenticatorConfigModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.SubjectCredentialManager;
@@ -55,7 +58,6 @@ import de.jlu.rba.model.decision.RbaOutcome;
 import de.jlu.rba.model.decision.RiskDecision;
 import de.jlu.rba.model.decision.Thresholds;
 import de.jlu.rba.model.decision.TofuMode;
-import de.jlu.rba.model.decision.TofuPolicy;
 import de.jlu.rba.model.engine.ExtendRiskEngine;
 import de.jlu.rba.model.engine.FeatureWeightings;
 import de.jlu.rba.model.engine.FeatureWeightingsFactory;
@@ -546,8 +548,12 @@ class RbaAuthenticatorIntegrationTest {
             RiskEngine main = mock(RiskEngine.class);
             RiskEngine simple = mock(RiskEngine.class);
 
-            ScoringModel mainModel = new ScoringModel(main, mainThresholds());
-            ScoringModel tofuModel = new ScoringModel(simple, tofuThresholds());
+            StepSettingsResolver resolver = resolver(
+                        main,
+                        simple,
+                        mainThresholds(),
+                        mode,
+                        tofuThresholds());
 
             RbaAuthenticator authenticator = new RbaAuthenticator(
                         task -> task.run(session),
@@ -556,59 +562,20 @@ class RbaAuthenticatorIntegrationTest {
                         geoIpComponent,
                         rttMeasurementProvider,
                         false,
-                        mainModel,
-                        new TofuPolicy(mode, TOFU_THRESHOLD, tofuModel),
+                        resolver,
                         MAX_HISTORY_ROWS);
 
-            try (var ignored = statistics(history(0))) {
+            try (var ignored = statistics(UserHistory.empty())) {
                   authenticator.authenticate(context);
             }
 
-            verify(main, never()).score(any(), any(), any());
-            verify(simple, never()).score(any(), any(), any());
-
-            verify(event).detail(
-                        RbaAuthenticator.TOFU_MODE_DETAIL,
-                        TofuMode.REQUIRE_MFA.name());
-            verify(event).detail(
-                        RbaAuthenticator.OUTCOME_DETAIL,
-                        RbaOutcome.TOFU.name());
-            verify(event).detail(
-                        RbaAuthenticator.DECISION_DETAIL,
-                        RiskDecision.MFA.name());
-
-            verify(authenticationSession).setAuthNote(
-                        RbaAuthenticator.DECISION_NOTE,
-                        RiskDecision.MFA.name());
-            verify(authenticationSession).setUserSessionNote(
-                        eq(RbaEventListenerProvider.FEATURES_NOTE),
-                        any(String.class));
-
+            verifyNoInteractions(main, simple);
+            assertTofuMode(TofuMode.REQUIRE_MFA);
+            assertOutcome(RbaOutcome.TOFU);
+            assertDecision(RiskDecision.MFA);
+            assertEventDecision(RiskDecision.MFA);
+            assertHistoryMarked();
             verify(context).success();
-            verify(context, never()).failure(any(AuthenticationFlowError.class));
-      }
-
-      @Test
-      void defaultWeightingsScoreWithoutRtt() {
-            ScoringModel main = new ScoringModel(riskEngine, mainThresholds());
-            ScoringModel tofu = new ScoringModel(tofuEngine, tofuThresholds());
-
-            RbaAuthenticator authenticator = new RbaAuthenticator(
-                        task -> task.run(session),
-                        extractor(REMOTE_ADDR),
-                        userAgent.component(),
-                        geoIpComponent,
-                        rttMeasurementProvider,
-                        false,
-                        main,
-                        new TofuPolicy(TofuMode.LOG_AND_ALLOW, TOFU_THRESHOLD, tofu),
-                        MAX_HISTORY_ROWS);
-
-            try (var ignored = statistics(history(13))) {
-                  assertDoesNotThrow(() -> authenticator.authenticate(context));
-            }
-
-            verify(riskEngine).score(any(), any(), any());
             verify(context, never()).failure(any(AuthenticationFlowError.class));
       }
 
@@ -1076,9 +1043,7 @@ class RbaAuthenticatorIntegrationTest {
                         geoIpComponent,
                         rttMeasurementProvider,
                         false,
-                        new ScoringModel(riskEngine, mainThresholds()),
-                        new TofuPolicy(TofuMode.REQUIRE_MFA, TOFU_THRESHOLD,
-                                    new ScoringModel(tofuEngine, tofuThresholds())),
+                        resolver(riskEngine, tofuEngine, mainThresholds(), TofuMode.REQUIRE_MFA, tofuThresholds()),
                         MAX_HISTORY_ROWS);
 
             assertDoesNotThrow(() -> failingRunnerAuthenticator.authenticate(context));
@@ -1128,6 +1093,69 @@ class RbaAuthenticatorIntegrationTest {
             assertNoDecision();
       }
 
+      @Test
+      void stepConfigOverridesMfaThreshold() {
+            scoreMain(0.6);
+
+            AuthenticatorConfigModel configModel = new AuthenticatorConfigModel();
+            configModel.setConfig(Map.of(RiskStepSettings.KEY_THRESHOLD_MFA, "0.7"));
+            when(context.getAuthenticatorConfig()).thenReturn(configModel);
+
+            run(history(20));
+
+            assertDecision(RiskDecision.ALLOW);
+            assertOutcome(RbaOutcome.SCORED);
+            verify(context).success();
+            verify(context, never()).failure(any(AuthenticationFlowError.class));
+      }
+
+      @Test
+      void invalidStepConfigFailsSourceUnavailableWithoutOtp() {
+            AuthenticatorConfigModel configModel = new AuthenticatorConfigModel();
+            configModel.setConfig(Map.of(RiskStepSettings.KEY_THRESHOLD_MFA, "abc"));
+            when(context.getAuthenticatorConfig()).thenReturn(configModel);
+
+            try (MockedConstruction<GlobalStatsSnapshotLoader> loaderMock = mockConstruction(
+                        GlobalStatsSnapshotLoader.class);
+                        MockedConstruction<LoginHistoryReader> readerMock = mockConstruction(
+                                    LoginHistoryReader.class)) {
+                  assertDoesNotThrow(() -> authenticator().authenticate(context));
+
+                  assertTrue(loaderMock.constructed().isEmpty());
+                  assertTrue(readerMock.constructed().isEmpty());
+            }
+
+            assertNotScored();
+            assertOutcome(RbaOutcome.SOURCE_UNAVAILABLE);
+            assertFailsClosedWithoutRunning();
+      }
+
+      @Test
+      void invalidStepConfigFallsBackToMfaWithOtp() {
+            when(credentialManager.isConfiguredFor(OTPCredentialModel.TYPE)).thenReturn(true);
+
+            AuthenticatorConfigModel configModel = new AuthenticatorConfigModel();
+            configModel.setConfig(Map.of(RiskStepSettings.KEY_THRESHOLD_MFA, "abc"));
+            when(context.getAuthenticatorConfig()).thenReturn(configModel);
+
+            try (MockedConstruction<GlobalStatsSnapshotLoader> loaderMock = mockConstruction(
+                        GlobalStatsSnapshotLoader.class);
+                        MockedConstruction<LoginHistoryReader> readerMock = mockConstruction(
+                                    LoginHistoryReader.class)) {
+                  assertDoesNotThrow(() -> authenticator().authenticate(context));
+
+                  assertTrue(loaderMock.constructed().isEmpty());
+                  assertTrue(readerMock.constructed().isEmpty());
+            }
+
+            assertNotScored();
+            assertOutcome(RbaOutcome.SOURCE_UNAVAILABLE);
+            assertDecision(RiskDecision.MFA);
+            assertEventDecision(RiskDecision.MFA);
+            verify(context).success();
+            verify(context, never()).failure(any(AuthenticationFlowError.class));
+      }
+
       private void run(UserHistory history) {
             try (var ignored = statistics(history)) {
                   authenticator().authenticate(context);
@@ -1145,24 +1173,6 @@ class RbaAuthenticatorIntegrationTest {
                         tofuThresholds(),
                         false,
                         extractor(REMOTE_ADDR));
-      }
-
-      private RbaAuthenticator authenticator(
-                  TofuMode tofuMode,
-                  Thresholds mainThresholds,
-                  Thresholds tofuThresholds,
-                  boolean rttEnabled,
-                  RbaFeatureExtractor featureExtractor) {
-            return new RbaAuthenticator(
-                        task -> task.run(session),
-                        featureExtractor,
-                        userAgent.component(),
-                        geoIpComponent,
-                        rttMeasurementProvider,
-                        rttEnabled,
-                        new ScoringModel(riskEngine, mainThresholds),
-                        new TofuPolicy(tofuMode, TOFU_THRESHOLD, new ScoringModel(tofuEngine, tofuThresholds)),
-                        MAX_HISTORY_ROWS);
       }
 
       private RbaFeatureExtractor extractor(String ipAddress) {
@@ -1318,8 +1328,12 @@ class RbaAuthenticatorIntegrationTest {
                         geoIpComponent,
                         rttMeasurementProvider,
                         false,
-                        mainModel,
-                        new TofuPolicy(tofuMode, TOFU_THRESHOLD, tofuModel),
+                        resolver(
+                                    mainModel.engine(),
+                                    tofuModel.engine(),
+                                    mainModel.thresholds(),
+                                    tofuMode,
+                                    tofuModel.thresholds()),
                         MAX_HISTORY_ROWS);
 
             try (var ignored = statistics(populatedHistory, 1000L, 100L, rowCount)) {
@@ -1427,5 +1441,43 @@ class RbaAuthenticatorIntegrationTest {
                   builder.putDistinct(distinctFeature, 1L);
             }
             return builder.build();
+      }
+
+      private static StepSettingsResolver resolver(
+                  RiskEngine mainEngine,
+                  RiskEngine tofuEngine,
+                  Thresholds mainThresholds,
+                  TofuMode tofuMode,
+                  Thresholds tofuThresholds) {
+            RiskStepSettings defaults = new RiskStepSettings(
+                        EngineKind.EXTEND,
+                        mainThresholds,
+                        tofuMode,
+                        TOFU_THRESHOLD,
+                        tofuThresholds);
+
+            EnumMap<EngineKind, RiskEngine> engines = new EnumMap<>(EngineKind.class);
+            engines.put(EngineKind.SIMPLE, tofuEngine);
+            engines.put(EngineKind.EXTEND, mainEngine);
+            engines.put(EngineKind.FNN, mainEngine);
+
+            return new StepSettingsResolver(defaults, engines);
+      }
+
+      private RbaAuthenticator authenticator(
+                  TofuMode tofuMode,
+                  Thresholds mainThresholds,
+                  Thresholds tofuThresholds,
+                  boolean rttEnabled,
+                  RbaFeatureExtractor featureExtractor) {
+            return new RbaAuthenticator(
+                        task -> task.run(session),
+                        featureExtractor,
+                        userAgent.component(),
+                        geoIpComponent,
+                        rttMeasurementProvider,
+                        rttEnabled,
+                        resolver(riskEngine, tofuEngine, mainThresholds, tofuMode, tofuThresholds),
+                        MAX_HISTORY_ROWS);
       }
 }

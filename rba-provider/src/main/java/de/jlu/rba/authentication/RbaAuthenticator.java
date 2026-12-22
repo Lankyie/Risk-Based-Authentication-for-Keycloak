@@ -17,6 +17,7 @@ import org.jboss.logging.Logger;
 import org.keycloak.authentication.AuthenticationFlowContext;
 import org.keycloak.authentication.Authenticator;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
+import org.keycloak.models.AuthenticatorConfigModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
@@ -27,12 +28,12 @@ import org.keycloak.services.validation.Validation;
 
 import com.maxmind.geoip2.exception.GeoIp2Exception;
 
+import de.jlu.rba.authentication.StepSettingsResolver.ResolvedStep;
 import de.jlu.rba.events.RbaEventListenerProvider;
 import de.jlu.rba.geoip.GeoIpComponent;
 import de.jlu.rba.model.decision.RbaOutcome;
 import de.jlu.rba.model.decision.RiskDecision;
 import de.jlu.rba.model.decision.TofuMode;
-import de.jlu.rba.model.decision.TofuPolicy;
 import de.jlu.rba.model.engine.RiskScore;
 import de.jlu.rba.model.engine.ScoringModel;
 import de.jlu.rba.model.feature.EventMetadata;
@@ -80,22 +81,20 @@ public class RbaAuthenticator implements Authenticator {
    private final GeoIpComponent geoIpComponent;
    private final RttMeasurementProvider rttMeasurementProvider;
    private final boolean rttEnabled;
-   private final ScoringModel scoringModel;
-   private final TofuPolicy tofuPolicy;
+   private final StepSettingsResolver settingsResolver;
    private final int maxHistoryRows;
 
    public RbaAuthenticator(TransactionRunner transactionRunner, RbaFeatureExtractor featureExtractor,
          UserAgentAnalyzerComponent userAgentComponent,
          GeoIpComponent geoIpComponent, RttMeasurementProvider rttMeasurementProvider, boolean rttEnabled,
-         ScoringModel scoringModel, TofuPolicy tofuPolicy, int maxHistoryRows) {
+         StepSettingsResolver settingsResolver, int maxHistoryRows) {
       this.transactionRunner = Objects.requireNonNull(transactionRunner, "transactionRunner must not be null.");
       this.featureExtractor = featureExtractor;
       this.userAgentComponent = userAgentComponent;
       this.geoIpComponent = geoIpComponent;
       this.rttMeasurementProvider = rttMeasurementProvider;
       this.rttEnabled = rttEnabled;
-      this.scoringModel = Objects.requireNonNull(scoringModel, "Scoring model must not be null.");
-      this.tofuPolicy = Objects.requireNonNull(tofuPolicy, "TOFU policy must not be null.");
+      this.settingsResolver = Objects.requireNonNull(settingsResolver, "settingsResolver must not be null.");
       if (maxHistoryRows <= 0) {
          throw new IllegalArgumentException("max-history-rows must be positive, got " + maxHistoryRows);
       }
@@ -108,14 +107,27 @@ public class RbaAuthenticator implements Authenticator {
       KeycloakSession session = context.getSession();
       RealmModel realm = context.getRealm();
       UserModel user = context.getUser();
+      String realmId = realm.getId();
+      String userId = user.getId();
+
+      AuthenticatorConfigModel configuration = context.getAuthenticatorConfig();
+      Map<String, String> stepConfig = (configuration == null || configuration.getConfig() == null) ? Map.of()
+            : configuration.getConfig();
+      ResolvedStep step;
+      try {
+         step = settingsResolver.resolve(stepConfig);
+      } catch (InvalidRiskStepSettingsException e) {
+         logger.errorf(e, "RBA Config invalid configuration for realm=%s: %s", realmId, e.getMessage());
+         handleSourceUnavailable(context, user, realmId, userId, "InvalidRiskStepSettingsException");
+         return;
+      }
 
       warnIfHistoryWriterMissing(realm);
       warnIfEventStorageDisabled(realm);
 
       String rawIp = context.getConnection().getRemoteAddr();
       String rawUserAgent = featureExtractor.extractUserAgent(session);
-      String realmId = realm.getId();
-      String userId = user.getId();
+
       Instant now = Instant.now();
 
       ScoringGate gate = new ScoringGate();
@@ -200,14 +212,14 @@ public class RbaAuthenticator implements Authenticator {
          logger.debugf("RBA History load: userRows=%d in %d ms.", history.loadedRows(),
                (System.nanoTime() - start) / 1_000_000);
 
-         tofu = tofuPolicy.modeFor(history);
+         tofu = step.tofuPolicy().modeFor(history);
          tofu.ifPresent(tofuMode -> context.getEvent().detail(TOFU_MODE_DETAIL, tofuMode.name()));
 
          if (tofu.isPresent() && tofu.get() != TofuMode.SIMPLE) {
             decision = tofu.get() == TofuMode.REQUIRE_MFA ? RiskDecision.MFA : RiskDecision.ALLOW;
             outcome = RbaOutcome.TOFU;
          } else {
-            ScoringModel model = tofu.isPresent() ? tofuPolicy.scoringModel() : scoringModel;
+            ScoringModel model = tofu.isPresent() ? step.tofuPolicy().scoringModel() : step.scoringModel();
             modelId = model.engine().modelId();
             GlobalStats globalStats = snapshot;
             try {
