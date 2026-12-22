@@ -9,13 +9,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
 import de.jlu.rba.TestConfigScope;
+import de.jlu.rba.authentication.StepSettingsResolver.ResolvedStep;
 import de.jlu.rba.model.decision.TofuPolicy;
 import de.jlu.rba.model.engine.ExtendRiskEngine;
 import de.jlu.rba.model.engine.FnnRiskEngine;
+import de.jlu.rba.model.engine.RiskEngine;
 import de.jlu.rba.model.engine.ScoringModel;
 import de.jlu.rba.model.engine.SimpleRiskEngine;
 
@@ -131,7 +134,6 @@ class RbaAuthenticatorFactoryScoringRegressionTest {
 
                 assertNotSame(mainModel, tofuModel);
                 assertNotSame(mainModel.engine(), tofuModel.engine());
-
                 assertInstanceOf(ExtendRiskEngine.class, mainModel.engine());
                 assertInstanceOf(SimpleRiskEngine.class, tofuModel.engine());
 
@@ -154,6 +156,12 @@ class RbaAuthenticatorFactoryScoringRegressionTest {
         void initializesAllRequiredScoringState() throws Exception {
                 RbaAuthenticatorFactory factory = initializedFactory(new TestConfigScope());
 
+                StepSettingsResolver resolver = resolver(factory);
+                Map<EngineKind, RiskEngine> engines = engines(resolver);
+
+                assertNotNull(engines.get(EngineKind.SIMPLE));
+                assertNotNull(engines.get(EngineKind.EXTEND));
+                assertNotNull(engines.get(EngineKind.FNN));
                 assertNotNull(scoringModel(factory));
                 assertNotNull(scoringModel(factory).engine());
                 assertNotNull(scoringModel(factory).thresholds());
@@ -189,24 +197,51 @@ class RbaAuthenticatorFactoryScoringRegressionTest {
                 return factory;
         }
 
+        @SuppressWarnings("unchecked")
+        private static Map<EngineKind, RiskEngine> engines(
+                        StepSettingsResolver resolver) throws Exception {
+
+                return (Map<EngineKind, RiskEngine>) readField(resolver, "engines");
+        }
+
+        private static ResolvedStep resolvedStep(
+                        RbaAuthenticatorFactory factory) throws Exception {
+
+                return resolver(factory).resolve(Map.of());
+        }
+
         private static ScoringModel scoringModel(
                         RbaAuthenticatorFactory factory) throws Exception {
 
-                return (ScoringModel) readField(factory, "scoringModel");
+                return resolvedStep(factory).scoringModel();
         }
 
         private static TofuPolicy tofuPolicy(
                         RbaAuthenticatorFactory factory) throws Exception {
 
-                return (TofuPolicy) readField(factory, "tofuPolicy");
+                return resolvedStep(factory).tofuPolicy();
         }
 
         private static Object readField(
                         Object target,
                         String fieldName) throws Exception {
 
-                Field field = target.getClass().getDeclaredField(fieldName);
-                field.setAccessible(true);
-                return field.get(target);
+                Class<?> current = target.getClass();
+                while (current != null) {
+                        try {
+                                Field field = current.getDeclaredField(fieldName);
+                                field.setAccessible(true);
+                                return field.get(target);
+                        } catch (NoSuchFieldException ignored) {
+                                current = current.getSuperclass();
+                        }
+                }
+                throw new NoSuchFieldException(fieldName + " on " + target.getClass().getName());
+        }
+
+        private static StepSettingsResolver resolver(
+                        RbaAuthenticatorFactory factory) throws Exception {
+
+                return (StepSettingsResolver) readField(factory, "settingsResolver");
         }
 }

@@ -20,7 +20,9 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -47,6 +49,7 @@ import org.mockito.InOrder;
 
 import com.maxmind.geoip2.exception.GeoIp2Exception;
 
+import de.jlu.rba.authentication.StepSettingsResolver.ResolvedStep;
 import de.jlu.rba.events.RbaEventListenerProvider;
 import de.jlu.rba.geoip.GeoIpComponent;
 import de.jlu.rba.model.decision.RbaOutcome;
@@ -74,27 +77,19 @@ class RbaAuthenticatorTest {
         }
 
         @Test
-        void rejectsNullScoringModel() {
-                TofuPolicy policy = new TofuPolicy(TofuMode.LOG_AND_ALLOW, 12, mock(ScoringModel.class));
+        void rejectsNullResolver() {
                 assertThrows(NullPointerException.class,
-                                () -> new RbaAuthenticator(null, null, null, null, null, false, null, policy, 10_000));
-        }
-
-        @Test
-        void rejectsNullTofuPolicy() {
-                assertThrows(NullPointerException.class, () -> new RbaAuthenticator(null, null, null, null, null, false,
-                                mock(ScoringModel.class), null, 10_000));
+                                () -> new RbaAuthenticator(null, null, null, null, null, false, null, 10_000));
         }
 
         @Test
         void rejectsNonPositiveMaxHistoryRows() {
-                ScoringModel model = mock(ScoringModel.class);
-                TofuPolicy policy = new TofuPolicy(TofuMode.LOG_AND_ALLOW, 12, model);
+                StepSettingsResolver resolver = resolver(mock(RiskEngine.class), RiskStepSettings.BUILT_IN_DEFAULTS);
                 TransactionRunner runner = task -> {
                 };
                 for (int rows : new int[] { 0, -1, Integer.MIN_VALUE }) {
                         assertThrows(IllegalArgumentException.class,
-                                        () -> new RbaAuthenticator(runner, null, null, null, null, false, model, policy,
+                                        () -> new RbaAuthenticator(runner, null, null, null, null, false, resolver,
                                                         rows),
                                         "maxHistoryRows " + rows);
                 }
@@ -188,8 +183,11 @@ class RbaAuthenticatorTest {
         @Test
         void rejectForksWithPasswordFieldAndInvalidUserMessage() throws IOException, GeoIp2Exception {
                 TestFixture fixture = new TestFixture(false);
+                ScoringModel scoringModel = new ScoringModel(fixture.engine, new Thresholds(0.5, 0.9, true));
+                TofuPolicy tofuPolicy = mock(TofuPolicy.class);
+                when(tofuPolicy.modeFor(any())).thenReturn(Optional.empty());
+                when(fixture.resolver.resolve(any())).thenReturn(new ResolvedStep(scoringModel, tofuPolicy));
                 when(fixture.engine.score(any(), any(), any())).thenReturn(new RiskScore(0.99));
-                when(fixture.thresholds.decide(any())).thenReturn(RiskDecision.REJECT);
 
                 fixture.authenticator.authenticate(fixture.context);
 
@@ -283,12 +281,27 @@ class RbaAuthenticatorTest {
                 }
         }
 
+        private static StepSettingsResolver resolver(RiskEngine engine, RiskStepSettings defaults) {
+                EnumMap<EngineKind, RiskEngine> engines = new EnumMap<>(EngineKind.class);
+                for (EngineKind kind : EngineKind.values()) {
+                        engines.put(kind, engine);
+                }
+                return new StepSettingsResolver(defaults, engines);
+        }
+
         private static RbaAuthenticator authenticator() {
-                ScoringModel scoringModel = mock(ScoringModel.class);
-                when(scoringModel.engine()).thenReturn(mock(RiskEngine.class));
-                return new RbaAuthenticator(task -> {
-                }, null, null, null, null, false, scoringModel,
-                                new TofuPolicy(TofuMode.LOG_AND_ALLOW, 12, scoringModel), 10_000);
+                RiskEngine engine = mock(RiskEngine.class);
+                when(engine.modelId()).thenReturn("test-model");
+                return new RbaAuthenticator(
+                                task -> {
+                                },
+                                null,
+                                null,
+                                null,
+                                null,
+                                false,
+                                resolver(engine, RiskStepSettings.BUILT_IN_DEFAULTS),
+                                10_000);
         }
 
         private static final class TestFixture {
@@ -306,9 +319,7 @@ class RbaAuthenticatorTest {
                 final GeoIpComponent geoIpComponent = mock(GeoIpComponent.class);
                 final RttMeasurementProvider rttMeasurementProvider = mock(RttMeasurementProvider.class);
                 final RiskEngine engine = mock(RiskEngine.class);
-                final Thresholds thresholds = mock(Thresholds.class);
-                final ScoringModel scoringModel = mock(ScoringModel.class);
-                final TofuPolicy tofuPolicy = mock(TofuPolicy.class);
+                final StepSettingsResolver resolver = mock(StepSettingsResolver.class);
                 final RbaAuthenticator authenticator;
                 final JpaConnectionProvider jpaConnectionProvider = mock(JpaConnectionProvider.class);
                 final EntityManager entityManager = mock(EntityManager.class);
@@ -323,6 +334,7 @@ class RbaAuthenticatorTest {
                         when(context.getAuthenticationSession()).thenReturn(authSession);
                         when(context.getConnection()).thenReturn(connection);
                         when(context.getEvent()).thenReturn(eventBuilder);
+                        when(context.getAuthenticatorConfig()).thenReturn(null);
 
                         when(realm.getId()).thenReturn("realm-1");
                         when(realm.getName()).thenReturn("realm-1");
@@ -351,9 +363,10 @@ class RbaAuthenticatorTest {
                         when(typedQuery.setMaxResults(anyInt())).thenReturn(typedQuery);
                         when(typedQuery.getResultList()).thenReturn(Collections.emptyList());
 
-                        when(scoringModel.engine()).thenReturn(engine);
-                        when(scoringModel.thresholds()).thenReturn(thresholds);
                         when(engine.modelId()).thenReturn("test-model");
+                        ScoringModel defaultModel = new ScoringModel(engine, new Thresholds(0.5, 0.8, false));
+                        TofuPolicy defaultTofu = new TofuPolicy(TofuMode.REQUIRE_MFA, 12, defaultModel);
+                        when(resolver.resolve(any())).thenReturn(new ResolvedStep(defaultModel, defaultTofu));
 
                         when(entityManager.createNativeQuery(anyString())).thenReturn(nativeQuery);
                         when(nativeQuery.setParameter(anyString(), any())).thenReturn(nativeQuery);
@@ -368,8 +381,7 @@ class RbaAuthenticatorTest {
                                         geoIpComponent,
                                         rttMeasurementProvider,
                                         false,
-                                        scoringModel,
-                                        tofuPolicy,
+                                        this.resolver,
                                         10_000);
                 }
         }
