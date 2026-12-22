@@ -1,0 +1,27 @@
+version: 2
+
+updates:
+  - package-ecosystem: "maven"
+    directory: "/rba-provider"
+    schedule:
+      interval: "weekly"
+    ignore:
+      - dependency-name: "org.keycloak:*"
+      - dependency-name: "org.jboss.resteasy:*"
+      - dependency-name: "jakarta.*:*"
+      - dependency-name: "org.jboss.logging:*"
+    groups:
+      test-dependencies:
+        patterns:
+          - "org.junit*:*"
+          - "org.mockito:*"
+          - "com.h2database:h2"
+          - "io.smallrye:jandex"
+      maven-plugins:
+        patterns:
+          - "*:maven-*"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"

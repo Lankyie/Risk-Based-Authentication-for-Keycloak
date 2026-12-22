@@ -129,7 +129,7 @@ This README describes Keycloak 26.3 and newer. The latest version tested is 26.8
 
 The Keycloak versions were tested by hand in the official container image with PostgreSQL 16, with the JAR of release 0.1.0 (built against Keycloak 26.1.4) and with a development build against 26.8.4.
 
-The build uses Keycloak 26.8.4. CI (`.github/workflows/ciTesting.yaml`) builds and tests every commit against that version with JDK 21, with the persistence tests on H2. Anything not listed as tested here is untested, not unsupported.
+The build uses Keycloak 26.8.4. CI (`.github/workflows/ciTesting.yaml`) builds and tests every commit against Keycloak 26.1.4, 26.3.5 and 26.8.4 with JDK 21, with the persistence tests on H2. Anything not listed as tested here is untested, not unsupported.
 
 ### Keycloak 26.2 and older
 
@@ -457,7 +457,7 @@ cd rba-provider
 ./mvnw verify
 ```
 
-`verify` runs the unit tests, the persistence tests against H2 and a boundary test that keeps the scoring core (`de.jlu.rba.model`) free of Keycloak dependencies. CI runs the same command on every push and pull request.
+`verify` runs the unit tests, the persistence tests against H2 and a boundary test that keeps the scoring core (`de.jlu.rba.model`) free of Keycloak dependencies. CI runs the same command on every push and pull request, once per Keycloak version ([Compatibility](#compatibility)).
 
 The core computes features, statistics and scores without Keycloak. Adapters connect it to the authenticator, the event listener, the JPA provider and the RTT endpoint. Details in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
