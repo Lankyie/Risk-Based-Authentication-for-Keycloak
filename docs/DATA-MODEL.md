@@ -181,9 +181,24 @@ The history statement reads through the index `(REALM_ID, USER_ID, TS DESC)`. It
 
 **Not covered by the extension:**
 
-- log files ([README: Data protection and retention](../README.md#data-protection-and-retention)),
+- log files ([Personal data](#personal-data)),
 - database backups,
 - users who disappear from an external user store without being deleted through Keycloak (not verified).
+
+## Personal data
+
+IP addresses, ASN, country and User-Agent strings can be personal data. They are stored to assess login risk.
+
+| Table | Personal data |
+|---|---|
+| `RBA_LOGIN_HISTORY` | User ID, time, IP address, country, ASN, User-Agent string, browser, OS, device type, RTT |
+| `RBA_LOGIN_FAILURE` | User ID, time, IP address |
+| `RBA_STAT_NODE`, `RBA_STAT_PARENT` | Feature values with counts, no user ID. The User-Agent string as unsalted SHA-256, which is not pseudonymisation |
+| `RBA_STAT_GLOBAL` | None, counts per realm |
+
+Feature values are stored in plaintext. Anyone with read access to these tables sees the login context of every user. Pseudonymisation is not implemented. Pseudonymised data would remain personal data (Art. 4(5) GDPR).
+
+**Log files.** `INFO`, `WARN` and `ERROR` lines contain realm and user IDs. `DEBUG` lines also contain IP addresses and User-Agent strings and are not meant for production. If a history insert fails, the database driver logs the full statement, IP address and User-Agent included, at `ERROR`. The operator decides how long log files are kept. Deleting a user (Art. 17 GDPR) does not reach them.
 
 ## Supported databases
 

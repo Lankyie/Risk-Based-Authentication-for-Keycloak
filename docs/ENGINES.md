@@ -1,6 +1,6 @@
 # Engines
 
-An engine computes the risk score of a login from its features ([FEATURES.md](FEATURES.md)), the user's history and the realm statistics. The extension ships three engines: SIMPLE, EXTEND and FNN. The engine for users past the TOFU phase is set with `rba-model`. The README section Choosing an engine explains when to use which. This page explains how each engine computes its score and how the score becomes a decision.
+An engine computes the risk score of a login from its features ([FEATURES.md](FEATURES.md)), the user's history and the realm statistics. The extension ships three engines: SIMPLE, EXTEND and FNN. The engine for users past the TOFU phase is set with `rba-model`. The README section [Choosing an engine](../README.md#choosing-an-engine) explains when to use which. This page explains how each engine computes its score and how the score becomes a decision.
 
 ## From score to decision
 
@@ -158,11 +158,27 @@ $\varphi(z) = \max(z,\ 0.3\,z)$ is a leaky ReLU, and $\sigma$ is the logistic fu
 
 **Bundled model.** The weights are a text resource in the JAR named `fnn-rba-rotter-2025`. A header names the model, its source hash, the inputs and their order, the parameter count, the activations and the layers. The matrices follow. The topology is defined in the code, and the file only fills it. When `rba-model=FNN`, the loader checks at startup the header, the topology, the parameter count, the input order and the file size. Any mismatch stops Keycloak from starting. There is no setting for another model file.
 
-Event detail `rba-model`: `FNN fnn-rba-rotter-2025@<source hash>`. Based on Rotter et al. [4]. Read the README section Limits of the bundled FNN model before selecting this engine.
+Event detail `rba-model`: `FNN fnn-rba-rotter-2025@<source hash>`, with the source hash `92ed6e94f780782a5486866d32a997fd8a591f078043931bda04aad4510f2ca4`. Based on Rotter et al. [4].
+
+### Limits of the bundled model
+
+Read the README section [Limits of the bundled FNN model](../README.md#limits-of-the-bundled-fnn-model) before selecting this engine. It says what to do about each limit. This section gives the technical background.
+
+**Population.** The likelihoods are computed from your own data. The network only replaces how they are combined, and that combination was trained on another population.
+
+**Realm size.** Inputs 15 and 16 are the most sensitive ones. With the feature likelihoods held at reference values, the score depends on the number of users in the realm as follows:
+
+| Users in realm | 10 000 | 1 000 | 500 | 100 | 50 |
+|---|---|---|---|---|---|
+| Score | 0.691 | 0.632 | 0.573 | 0.019 | 1.0e-04 |
+
+Below about 500 users the score collapses for every login. The collapse happens before the threshold is applied, so no threshold compensates for it.
+
+**Pockets.** A neural network is not monotone in its inputs. It can have pockets, input combinations that score lower than more suspicious ones. With the weights public, an attacker can search for them offline, without login attempts. The victim's own history stays unknown to them, but the realm-wide likelihoods of common browsers, systems and countries are easy to estimate.
 
 ## References
 
-Numbering as in the README.
+Numbering as in the [README](../README.md#citation-and-acknowledgements).
 
 - [1] Wiefling, Jørgensen, Thunem, Lo Iacono: *Pump Up Password Security! Evaluating and Enhancing Risk-Based Authentication on a Real-World Large-Scale Online Service.* ACM TOPS 26(1), 2022. https://doi.org/10.1145/3546069
 - [3] Freeman, Jain, Dürmuth, Biggio, Giacinto: *Who Are You? A Statistical Approach to Measuring User Authenticity.* NDSS 2016. https://doi.org/10.14722/ndss.2016.23240
