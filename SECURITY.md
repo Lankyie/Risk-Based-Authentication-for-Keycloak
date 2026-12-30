@@ -36,7 +36,7 @@ Known limitations, not vulnerabilities:
 - The User-Agent is set by the client. A client can make its round-trip time appear longer, but not shorter than its actual network distance.
 - Logins continued through an existing SSO session are not scored. Protecting a running session, for example against a stolen session cookie, is currently out of scope.
 - A rejection does not count towards Keycloak's brute-force protection. Over many attempts, the missing lockout tells an attacker that the password is correct ([login path](docs/ARCHITECTURE.md#32-login-path)).
-- A user without a second factor who is asked for one is led to OTP enrolment, which anyone holding the password can complete (README, Known limitations).
-- Forged client addresses behind a reverse proxy that passes client-supplied forwarding headers (README, Reverse proxy and client IP).
+- A user without a second factor who is asked for one is led to OTP enrolment, which anyone holding the password can complete ([README, New users](README.md#new-users-tofu)).
+- Forged client addresses behind a reverse proxy that passes client-supplied forwarding headers ([README, Reverse proxy and client IP](README.md#reverse-proxy-and-client-ip)).
 - Attacks that rely on knowing the bundled FNN model, which is public.
 - Attacks that require administrative access to Keycloak, its database or its host.

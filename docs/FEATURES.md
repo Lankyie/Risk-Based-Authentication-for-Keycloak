@@ -21,7 +21,11 @@ Input is limited at the system boundary. The User-Agent is cut to 512 characters
 
 ## IP address
 
-The IP address is the client address as Keycloak resolves it. Behind a reverse proxy it therefore depends on Keycloak's proxy configuration (README: Reverse proxy and client IP). The extension never reads `X-Forwarded-For` or similar headers itself.
+The IP address is the client address as Keycloak resolves it. Behind a reverse proxy it therefore depends on Keycloak's proxy configuration. The extension never reads `X-Forwarded-For` or similar headers itself. Three settings decide whether the address, and with it country and ASN, can be trusted:
+
+- `--proxy-headers` must be set. Without it, all logins share the proxy's address, and the three features carry no signal.
+- Keycloak must be reachable only through the proxy, with the accepted senders restricted by `--proxy-trusted-addresses`.
+- The first proxy must overwrite `X-Forwarded-For`, not append to it. `$proxy_add_x_forwarded_for` keeps a value the client sent, and the client can then choose its address.
 
 The address is normalised before use. Surrounding whitespace, an IPv6 zone such as `%eth0` and brackets are removed. Only literal addresses are accepted: IPv4 as four decimal octets, or IPv6. A host name is never accepted, so no DNS lookup takes place. The address is stored in Java's canonical text form (`InetAddress.getHostAddress`). Anything else is assigned the sentinel value. The same normalised value is used for the GeoIP lookup, the RTT IP binding and the history.
 
@@ -31,7 +35,7 @@ Failure rows store the client address as Keycloak reports it, without this norma
 
 Country and ASN are looked up in the GeoLite2 Country and GeoLite2 ASN databases. Both are local `.mmdb` files held in memory. The country is stored as its ISO 3166-1 alpha-2 code, for example `DE`. The ASN is stored as the bare number without the `AS` prefix, for example `3320`.
 
-A lookup yields the sentinel when the IP address is the sentinel, when the address is not in the database (private ranges, new allocations) or when the record has no code or number. A missing database, even only one of the two, and an I/O error during a lookup are systemic failures. The login is then not scored ([ARCHITECTURE.md](ARCHITECTURE.md#51-failure-handling)). How the files are obtained and reloaded is described in the README section GeoIP Databases.
+A lookup yields the sentinel when the IP address is the sentinel, when the address is not in the database (private ranges, new allocations) or when the record has no code or number. A missing database, even only one of the two, and an I/O error during a lookup are systemic failures. The login is then not scored ([ARCHITECTURE.md](ARCHITECTURE.md#51-failure-handling)). How the files are obtained and reloaded is described in the README section [GeoIP Databases](../README.md#geoip-databases).
 
 ## User-Agent
 
@@ -55,13 +59,13 @@ The SHA-256 digest is unsalted and is not a pseudonymisation. For `ua_browser` a
 6. `Desktop` if the parser reports a desktop device, or the OS is Windows, Mac OS X, Linux, Ubuntu or Chrome OS
 7. otherwise the sentinel
 
-If the parser fails on a single header, browser, OS and device type become the sentinel and the login is scored as usual. If the parser cannot be built at startup, Keycloak does not start (ARCHITECTURE.md §3.1).
+If the parser fails on a single header, browser, OS and device type become the sentinel and the login is scored as usual. If the parser cannot be built at startup, Keycloak does not start ([ARCHITECTURE.md](ARCHITECTURE.md#31-startup)).
 
 The User-Agent is set by the client, and an attacker can copy a victim's header. It adds information only in combination with the network features.
 
 ## Round-trip time
 
-The round-trip time (RTT) is optional and off by default (`rtt-enabled`). [ARCHITECTURE.md](ARCHITECTURE.md#34-rtt-measurement) describes the measurement, and the README section Round-trip time describes its costs and limits. The value is the lowest sample over the measurement rounds, in whole milliseconds, taken with the server clock.
+The round-trip time (RTT) is optional and off by default (`rtt-enabled`). [ARCHITECTURE.md](ARCHITECTURE.md#34-rtt-measurement) describes the measurement, and the README section [Round-trip time](../README.md#round-trip-time-optional) describes its costs and limits. The value is the lowest sample over the measurement rounds, in whole milliseconds, taken with the server clock.
 
 The value is stored as a bucket, as raw milliseconds will hardly be identical and would often count as unseen. The buckets double from 25 ms:
 
