@@ -66,6 +66,7 @@ public class RbaAuthenticator implements Authenticator {
    private static final Duration ERROR_LOG_INTERVAL = Duration.ofMinutes(5);
    private static final ErrorThrottle STATS_THROTTLE = new ErrorThrottle("stats", "realm", ERROR_LOG_INTERVAL);
    private static final ErrorThrottle GEOIP_THROTTLE = new ErrorThrottle("GeoIP", null, ERROR_LOG_INTERVAL);
+   private static final ErrorThrottle CONFIG_THROTTLE = new ErrorThrottle("Config", "config", ERROR_LOG_INTERVAL);
    private static final String GEOIP_THROTTLE_KEY = "global";
    public static final String DECISION_NOTE = "rba.decision";
    static final String OUTCOME_DETAIL = "rba-outcome";
@@ -109,6 +110,7 @@ public class RbaAuthenticator implements Authenticator {
       UserModel user = context.getUser();
       String realmId = realm.getId();
       String userId = user.getId();
+      Instant now = Instant.now();
 
       AuthenticatorConfigModel configuration = context.getAuthenticatorConfig();
       Map<String, String> stepConfig = (configuration == null || configuration.getConfig() == null) ? Map.of()
@@ -116,9 +118,19 @@ public class RbaAuthenticator implements Authenticator {
       ResolvedStep step;
       try {
          step = settingsResolver.resolve(stepConfig);
+         if (configuration != null && configuration.getId() != null) {
+            logRecoveryIfAny(configuration.getId(), CONFIG_THROTTLE);
+         }
       } catch (InvalidRiskStepSettingsException e) {
-         logger.errorf(e, "RBA Config invalid configuration for realm=%s: %s", realmId, e.getMessage());
-         handleSourceUnavailable(context, user, realmId, userId, "InvalidRiskStepSettingsException");
+         String configId = configuration.getId();
+         String rawAlias = configuration.getAlias();
+         String alias = (rawAlias == null || rawAlias.isBlank()) ? "<none>"
+               : rawAlias;
+         String reason = "realm=" + realmId + ", alias=" + alias + ", " + e.getMessage() + ". Escalating as "
+               + RbaOutcome.CONFIG_INVALID.name();
+         reportThrottleAttempt(configId, now, reason, null, CONFIG_THROTTLE);
+         handleEscalation(context, user, realmId, userId, reason, RbaOutcome.CONFIG_INVALID,
+               RbaErrorCodes.RBA_CONFIG_INVALID);
          return;
       }
 
@@ -127,8 +139,6 @@ public class RbaAuthenticator implements Authenticator {
 
       String rawIp = context.getConnection().getRemoteAddr();
       String rawUserAgent = featureExtractor.extractUserAgent(session);
-
-      Instant now = Instant.now();
 
       ScoringGate gate = new ScoringGate();
       String normalizedIp = featureExtractor.normalizeIpAddress(rawIp);
@@ -165,7 +175,8 @@ public class RbaAuthenticator implements Authenticator {
       }
 
       if (!gate.canScore()) {
-         handleSourceUnavailable(context, user, realmId, userId, gate.getFailures().toString());
+         handleEscalation(context, user, realmId, userId, gate.getFailures().toString(), RbaOutcome.SOURCE_UNAVAILABLE,
+               RbaErrorCodes.RBA_SOURCE_UNAVAILABLE);
          return;
       }
 
@@ -197,7 +208,8 @@ public class RbaAuthenticator implements Authenticator {
       } catch (RuntimeException e) {
          reportThrottleAttempt(realmId, now, "failed to load stats or history. Escalating as SOURCE_UNAVAILABLE", e,
                STATS_THROTTLE);
-         handleSourceUnavailable(context, user, realmId, userId, e.getClass().getSimpleName());
+         handleEscalation(context, user, realmId, userId, e.getClass().getSimpleName(), RbaOutcome.SOURCE_UNAVAILABLE,
+               RbaErrorCodes.RBA_SOURCE_UNAVAILABLE);
          return;
       }
 
@@ -382,21 +394,22 @@ public class RbaAuthenticator implements Authenticator {
             .ifPresent(recovery -> logger.info(throttle.formatRecoveryMessage(key, recovery)));
    }
 
-   private void handleSourceUnavailable(AuthenticationFlowContext context, UserModel user, String realmId,
-         String userId, String reason) {
-      recordOutcome(context, RbaOutcome.SOURCE_UNAVAILABLE);
+   private void handleEscalation(AuthenticationFlowContext context, UserModel user, String realmId,
+         String userId, String reason, RbaOutcome outcome, String errorCode) {
+      recordOutcome(context, outcome);
 
       if (user.credentialManager().isConfiguredFor(OTPCredentialModel.TYPE)) {
-         logger.debugf("RBA sources unavailable for realm=%s user=%s (%s). Falling back to MFA challenge.", realmId,
+         logger.debugf("RBA escalation (%s) for realm=%s user=%s (%s). Falling back to MFA challenge.", outcome,
+               realmId,
                userId, reason);
 
          context.getAuthenticationSession().setAuthNote(DECISION_NOTE, RiskDecision.MFA.name());
          context.getEvent().detail(DECISION_DETAIL, RiskDecision.MFA.name());
          context.success();
       } else {
-         logger.debugf("RBA sources unavailable for realm=%s user=%s (%s). Failing closed by denying login.", realmId,
-               userId, reason);
-         rejectWithoutCounting(context, RbaErrorCodes.RBA_SOURCE_UNAVAILABLE);
+         logger.debugf("RBA escalation (%s) for realm=%s user=%s (%s). Failing closed by denying login.", outcome,
+               realmId, userId, reason);
+         rejectWithoutCounting(context, errorCode);
       }
    }
 

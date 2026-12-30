@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -22,6 +23,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.net.InetAddress;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -1110,8 +1112,10 @@ class RbaAuthenticatorIntegrationTest {
       }
 
       @Test
-      void invalidStepConfigFailsSourceUnavailableWithoutOtp() {
+      void invalidStepConfigFailsInvalidConfigWithoutOtp() {
             AuthenticatorConfigModel configModel = new AuthenticatorConfigModel();
+            configModel.setId("cfg-invalid-no-otp");
+            configModel.setAlias("rba-no-otp");
             configModel.setConfig(Map.of(RiskStepSettings.KEY_THRESHOLD_MFA, "abc"));
             when(context.getAuthenticatorConfig()).thenReturn(configModel);
 
@@ -1126,8 +1130,8 @@ class RbaAuthenticatorIntegrationTest {
             }
 
             assertNotScored();
-            assertOutcome(RbaOutcome.SOURCE_UNAVAILABLE);
-            assertFailsClosedWithoutRunning();
+            assertOutcome(RbaOutcome.CONFIG_INVALID);
+            assertFailsClosedWithoutRunning(RbaErrorCodes.RBA_CONFIG_INVALID);
       }
 
       @Test
@@ -1135,6 +1139,8 @@ class RbaAuthenticatorIntegrationTest {
             when(credentialManager.isConfiguredFor(OTPCredentialModel.TYPE)).thenReturn(true);
 
             AuthenticatorConfigModel configModel = new AuthenticatorConfigModel();
+            configModel.setId("cfg-invalid-with-otp");
+            configModel.setAlias("rba-with-otp");
             configModel.setConfig(Map.of(RiskStepSettings.KEY_THRESHOLD_MFA, "abc"));
             when(context.getAuthenticatorConfig()).thenReturn(configModel);
 
@@ -1149,11 +1155,75 @@ class RbaAuthenticatorIntegrationTest {
             }
 
             assertNotScored();
-            assertOutcome(RbaOutcome.SOURCE_UNAVAILABLE);
+            assertOutcome(RbaOutcome.CONFIG_INVALID);
             assertDecision(RiskDecision.MFA);
             assertEventDecision(RiskDecision.MFA);
             verify(context).success();
             verify(context, never()).failure(any(AuthenticationFlowError.class));
+      }
+
+      @Test
+      void validStepConfigAfterInvalidConfigWithSameIdScoresNormally() {
+            String id = "cfg-recovery-same-id";
+            String alias = "rba-recovery";
+
+            AuthenticatorConfigModel invalidConfig = new AuthenticatorConfigModel();
+            invalidConfig.setId(id);
+            invalidConfig.setAlias(alias);
+            invalidConfig.setConfig(Map.of(RiskStepSettings.KEY_THRESHOLD_MFA, "abc"));
+            when(context.getAuthenticatorConfig()).thenReturn(invalidConfig);
+
+            assertDoesNotThrow(() -> authenticator().authenticate(context));
+            assertOutcome(RbaOutcome.CONFIG_INVALID);
+            clearInvocations(event, context, authenticationSession);
+
+            AuthenticatorConfigModel validConfig = new AuthenticatorConfigModel();
+            validConfig.setId(id);
+            validConfig.setAlias(alias);
+            validConfig.setConfig(Map.of(RiskStepSettings.KEY_THRESHOLD_MFA, "0.7"));
+            when(context.getAuthenticatorConfig()).thenReturn(validConfig);
+
+            scoreMain(0.6);
+            run(history(20));
+
+            assertOutcome(RbaOutcome.SCORED);
+            assertDecision(RiskDecision.ALLOW);
+            verify(context).success();
+      }
+
+      @Test
+      void alternatingInvalidAndValidConfigsInSameRealmDoNotClearEachOtherThrottle() {
+            AuthenticatorConfigModel brokenStep = new AuthenticatorConfigModel();
+            brokenStep.setId("cfg-broken-flow-alt");
+            brokenStep.setAlias("flow-broken");
+            brokenStep.setConfig(Map.of(RiskStepSettings.KEY_THRESHOLD_MFA, "abc"));
+
+            AuthenticatorConfigModel healthyStep = new AuthenticatorConfigModel();
+            healthyStep.setId("cfg-healthy-flow-alt");
+            healthyStep.setAlias("flow-healthy");
+            healthyStep.setConfig(Map.of(RiskStepSettings.KEY_THRESHOLD_MFA, "0.7"));
+
+            scoreMain(0.6);
+
+            when(context.getAuthenticatorConfig()).thenReturn(brokenStep);
+            assertDoesNotThrow(() -> authenticator().authenticate(context));
+            assertOutcome(RbaOutcome.CONFIG_INVALID);
+            clearInvocations(event, context, authenticationSession);
+
+            when(context.getAuthenticatorConfig()).thenReturn(healthyStep);
+            run(history(20));
+            assertOutcome(RbaOutcome.SCORED);
+            assertDecision(RiskDecision.ALLOW);
+            clearInvocations(event, context, authenticationSession);
+
+            when(context.getAuthenticatorConfig()).thenReturn(brokenStep);
+            assertDoesNotThrow(() -> authenticator().authenticate(context));
+            assertOutcome(RbaOutcome.CONFIG_INVALID);
+
+            ErrorThrottle.Attempt attempt = configThrottle().attempt(
+                        brokenStep.getId(),
+                        Instant.now().plusSeconds(1));
+            assertInstanceOf(ErrorThrottle.Attempt.Suppressed.class, attempt);
       }
 
       private void run(UserHistory history) {
@@ -1233,8 +1303,12 @@ class RbaAuthenticatorIntegrationTest {
       }
 
       private void assertFailsClosedWithoutRunning() {
+            assertFailsClosedWithoutRunning(RbaErrorCodes.RBA_SOURCE_UNAVAILABLE);
+      }
+
+      private void assertFailsClosedWithoutRunning(String expectedErrorCode) {
             InOrder order = inOrder(event, context);
-            order.verify(event).error(RbaErrorCodes.RBA_SOURCE_UNAVAILABLE);
+            order.verify(event).error(expectedErrorCode);
             order.verify(context).forkWithErrorMessage(argThat(message -> "password".equals(message.getField())
                         && "invalidUserMessage".equals(message.getMessage())));
 
@@ -1479,5 +1553,15 @@ class RbaAuthenticatorIntegrationTest {
                         rttEnabled,
                         resolver(riskEngine, tofuEngine, mainThresholds, tofuMode, tofuThresholds),
                         MAX_HISTORY_ROWS);
+      }
+
+      private static ErrorThrottle configThrottle() {
+            try {
+                  Field field = RbaAuthenticator.class.getDeclaredField("CONFIG_THROTTLE");
+                  field.setAccessible(true);
+                  return (ErrorThrottle) field.get(null);
+            } catch (ReflectiveOperationException e) {
+                  throw new AssertionError(e);
+            }
       }
 }
