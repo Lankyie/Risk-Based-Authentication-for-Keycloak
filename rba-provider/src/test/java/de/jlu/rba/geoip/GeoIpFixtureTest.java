@@ -145,6 +145,9 @@ class GeoIpFixtureTest {
                AuthenticationFlowContext.class,
                RETURNS_DEEP_STUBS);
 
+         when(context.getExecution().getId())
+               .thenReturn("exec-geoip-test");
+
          when(context.getConnection().getRemoteAddr())
                .thenReturn(COUNTRY_TEST_IP);
 

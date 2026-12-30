@@ -38,6 +38,7 @@ import org.keycloak.authentication.AuthenticationFlowError;
 import org.keycloak.common.ClientConnection;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
 import org.keycloak.events.EventBuilder;
+import org.keycloak.models.AuthenticationExecutionModel;
 import org.keycloak.models.AuthenticationExecutionModel.Requirement;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
@@ -184,8 +185,10 @@ class RbaAuthenticatorTest {
         void rejectForksWithPasswordFieldAndInvalidUserMessage() throws IOException, GeoIp2Exception {
                 TestFixture fixture = new TestFixture(false);
                 ScoringModel scoringModel = new ScoringModel(fixture.engine, new Thresholds(0.5, 0.9, true));
+                ScoringModel tofuModel = new ScoringModel(fixture.engine, new Thresholds(0.5, 0.9, false));
                 TofuPolicy tofuPolicy = mock(TofuPolicy.class);
                 when(tofuPolicy.modeFor(any())).thenReturn(Optional.empty());
+                when(tofuPolicy.scoringModel()).thenReturn(tofuModel);
                 when(fixture.resolver.resolve(any())).thenReturn(new ResolvedStep(scoringModel, tofuPolicy));
                 when(fixture.engine.score(any(), any(), any())).thenReturn(new RiskScore(0.99));
 
@@ -310,6 +313,7 @@ class RbaAuthenticatorTest {
                 final UserModel user = mock(UserModel.class);
                 final SubjectCredentialManager credentialManager = mock(SubjectCredentialManager.class);
                 final AuthenticationFlowContext context = mock(AuthenticationFlowContext.class);
+                final AuthenticationExecutionModel execution = mock(AuthenticationExecutionModel.class);
                 final AuthenticationSessionModel authSession = mock(AuthenticationSessionModel.class);
                 final ClientConnection connection = mock(ClientConnection.class);
                 final EventBuilder eventBuilder = mock(EventBuilder.class);
@@ -328,6 +332,8 @@ class RbaAuthenticatorTest {
                 final jakarta.persistence.Query nativeQuery = mock(jakarta.persistence.Query.class);
 
                 TestFixture(boolean otpConfigured) throws IOException, GeoIp2Exception {
+                        when(execution.getId()).thenReturn("exec-1");
+                        when(context.getExecution()).thenReturn(execution);
                         when(context.getSession()).thenReturn(session);
                         when(context.getRealm()).thenReturn(realm);
                         when(context.getUser()).thenReturn(user);

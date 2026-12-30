@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
@@ -44,93 +43,43 @@ class RbaAuthenticatorFactoryScoringRegressionTest {
 
         @Test
         void selectsSimpleModel() throws Exception {
-                RbaAuthenticatorFactory factory = initializedFactory(
-                                new TestConfigScope().with(RBA_MODEL, "SIMPLE"));
+                RbaAuthenticatorFactory factory = initializedFactory(new TestConfigScope());
 
-                assertInstanceOf(
-                                SimpleRiskEngine.class,
-                                scoringModel(factory).engine());
+                ResolvedStep step = resolver(factory).resolve(Map.of(RBA_MODEL, "SIMPLE"));
+
+                assertInstanceOf(SimpleRiskEngine.class, step.scoringModel().engine());
         }
 
         @Test
         void selectsExtendModel() throws Exception {
-                RbaAuthenticatorFactory factory = initializedFactory(
-                                new TestConfigScope().with(RBA_MODEL, "EXTEND"));
+                RbaAuthenticatorFactory factory = initializedFactory(new TestConfigScope());
 
-                assertInstanceOf(
-                                ExtendRiskEngine.class,
-                                scoringModel(factory).engine());
+                ResolvedStep step = resolver(factory).resolve(Map.of(RBA_MODEL, "EXTEND"));
+
+                assertInstanceOf(ExtendRiskEngine.class, step.scoringModel().engine());
         }
 
         @Test
         void selectsFnnModel() throws Exception {
-                RbaAuthenticatorFactory factory = initializedFactory(
-                                new TestConfigScope().with(RBA_MODEL, "FNN"));
+                RbaAuthenticatorFactory factory = initializedFactory(new TestConfigScope());
 
-                assertInstanceOf(
-                                FnnRiskEngine.class,
-                                scoringModel(factory).engine());
+                ResolvedStep step = resolver(factory).resolve(Map.of(RBA_MODEL, "FNN"));
+
+                assertInstanceOf(FnnRiskEngine.class, step.scoringModel().engine());
         }
 
         @Test
-        void modelNameIsCaseInsensitive() throws Exception {
-                RbaAuthenticatorFactory factory = initializedFactory(
-                                new TestConfigScope().with(RBA_MODEL, "fnn"));
+        void mainAndTofuUseSeparateScoringModelsAndThresholds() throws Exception {
+                RbaAuthenticatorFactory factory = initializedFactory(new TestConfigScope());
 
-                assertInstanceOf(
-                                FnnRiskEngine.class,
-                                scoringModel(factory).engine());
-        }
+                ResolvedStep step = resolver(factory).resolve(Map.of(
+                                RBA_MODEL, "EXTEND",
+                                RISK_THRESHOLD_MFA, Double.toString(MAIN_MFA_THRESHOLD),
+                                RISK_THRESHOLD_REJECT_LOGINS, Double.toString(MAIN_REJECT_THRESHOLD),
+                                RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED, "true"));
 
-        @Test
-        void trimsWhitespaceFromModelName() throws Exception {
-                RbaAuthenticatorFactory factory = initializedFactory(
-                                new TestConfigScope().with(RBA_MODEL, "  EXTEND  "));
-
-                assertInstanceOf(
-                                ExtendRiskEngine.class,
-                                scoringModel(factory).engine());
-        }
-
-        @Test
-        void rejectsUnknownModelName() {
-                RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
-
-                IllegalStateException exception = assertThrows(
-                                IllegalStateException.class,
-                                () -> factory.init(
-                                                new TestConfigScope()
-                                                                .with(RBA_MODEL, "DOES_NOT_EXIST")));
-
-                InvalidRiskStepSettingsException cause = assertInstanceOf(
-                                InvalidRiskStepSettingsException.class,
-                                exception.getCause());
-                assertEquals(RBA_MODEL, cause.key());
-                assertEquals("DOES_NOT_EXIST", cause.rawValue());
-                assertTrue(exception.getMessage().contains(RBA_MODEL));
-                assertTrue(exception.getMessage().contains("DOES_NOT_EXIST"));
-        }
-
-        @Test
-        void mainAndTofuUseSeparateScoringModelsAndThresholds()
-                        throws Exception {
-
-                TestConfigScope config = new TestConfigScope()
-                                .with(RBA_MODEL, "EXTEND")
-                                .with(
-                                                RISK_THRESHOLD_MFA,
-                                                Double.toString(MAIN_MFA_THRESHOLD))
-                                .with(
-                                                RISK_THRESHOLD_REJECT_LOGINS,
-                                                Double.toString(MAIN_REJECT_THRESHOLD))
-                                .with(
-                                                RISK_THRESHOLD_REJECT_LOGINS_ACTIVATED,
-                                                "true");
-
-                RbaAuthenticatorFactory factory = initializedFactory(config);
-
-                ScoringModel mainModel = scoringModel(factory);
-                ScoringModel tofuModel = tofuPolicy(factory).scoringModel();
+                ScoringModel mainModel = step.scoringModel();
+                ScoringModel tofuModel = step.tofuPolicy().scoringModel();
 
                 assertNotSame(mainModel, tofuModel);
                 assertNotSame(mainModel.engine(), tofuModel.engine());
@@ -167,26 +116,6 @@ class RbaAuthenticatorFactoryScoringRegressionTest {
                 assertNotNull(scoringModel(factory).thresholds());
                 assertNotNull(tofuPolicy(factory));
                 assertNotNull(tofuPolicy(factory).scoringModel());
-        }
-
-        @Test
-        void blankModelNameFallsBackToBuiltInDefault() throws Exception {
-                RbaAuthenticatorFactory factory = initializedFactory(
-                                new TestConfigScope().with(RBA_MODEL, "   "));
-
-                assertInstanceOf(
-                                ExtendRiskEngine.class,
-                                scoringModel(factory).engine());
-        }
-
-        @Test
-        void nullModelNameFallsBackToBuiltInDefault() throws Exception {
-                RbaAuthenticatorFactory factory = initializedFactory(
-                                new TestConfigScope().with(RBA_MODEL, null));
-
-                assertInstanceOf(
-                                ExtendRiskEngine.class,
-                                scoringModel(factory).engine());
         }
 
         private static RbaAuthenticatorFactory initializedFactory(

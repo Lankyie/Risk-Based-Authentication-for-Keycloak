@@ -17,11 +17,11 @@ public final class StepSettingsResolver {
         }
     }
 
-    private final RiskStepSettings serverDefaults;
+    private final RiskStepSettings stepDefaults;
     private final EnumMap<EngineKind, RiskEngine> engines;
 
-    public StepSettingsResolver(RiskStepSettings serverDefaults, Map<EngineKind, RiskEngine> engines) {
-        this.serverDefaults = Objects.requireNonNull(serverDefaults, "serverDefaults must not be null");
+    public StepSettingsResolver(RiskStepSettings stepDefaults, Map<EngineKind, RiskEngine> engines) {
+        this.stepDefaults = Objects.requireNonNull(stepDefaults, "stepDefaults must not be null");
         Objects.requireNonNull(engines, "engines must not be null");
 
         EnumMap<EngineKind, RiskEngine> copy = new EnumMap<>(EngineKind.class);
@@ -37,7 +37,7 @@ public final class StepSettingsResolver {
 
     public ResolvedStep resolve(Map<String, String> stepConfig) {
         Map<String, String> effectiveConfig = stepConfig == null ? Map.of() : stepConfig;
-        RiskStepSettings settings = RiskStepSettings.parse(effectiveConfig::get, serverDefaults);
+        RiskStepSettings settings = RiskStepSettings.parse(effectiveConfig::get, stepDefaults);
 
         RiskEngine engine = engines.get(settings.engine());
         RiskEngine tofuEngine = engines.get(EngineKind.SIMPLE);

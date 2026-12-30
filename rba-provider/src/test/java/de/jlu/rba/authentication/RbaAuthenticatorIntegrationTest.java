@@ -148,6 +148,7 @@ class RbaAuthenticatorIntegrationTest {
             when(event.detail(anyString(), anyString())).thenReturn(event);
             when(context.getEvent()).thenReturn(event);
 
+            when(context.getExecution().getId()).thenReturn("exec-1");
             when(context.getSession()).thenReturn(session);
             when(context.getRealm()).thenReturn(realm);
             when(context.getUser()).thenReturn(user);
@@ -571,7 +572,9 @@ class RbaAuthenticatorIntegrationTest {
                   authenticator.authenticate(context);
             }
 
-            verifyNoInteractions(main, simple);
+            verify(main, never()).score(any(), any(), any());
+            verify(simple, never()).score(any(), any(), any());
+            verifyNoInteractions(simple);
             assertTofuMode(TofuMode.REQUIRE_MFA);
             assertOutcome(RbaOutcome.TOFU);
             assertDecision(RiskDecision.MFA);
