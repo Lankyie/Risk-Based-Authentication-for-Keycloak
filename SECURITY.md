@@ -12,7 +12,7 @@ Do not report vulnerabilities in public issues, discussions or pull requests. Re
 
 Send one vulnerability per report and include:
 - the extension version from the startup line `RBA initialized: version=…`, or the commit, and the Keycloak version
-- the configuration: engine, TOFU mode, RTT on or off, reverse proxy setup
+- the configuration: the log line `RBA step effective: …` with engine, thresholds and TOFU settings, RTT on or off, reverse proxy setup
 - the steps to reproduce and the expected impact
 
 Vulnerabilities in Keycloak itself belong to the Keycloak project. Report them as described in [Keycloak's security policy](https://github.com/keycloak/keycloak/blob/main/SECURITY.md). Report vulnerabilities in bundled libraries to their maintainers.

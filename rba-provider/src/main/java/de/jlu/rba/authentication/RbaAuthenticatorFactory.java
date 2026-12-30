@@ -54,7 +54,6 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
     private static final String MAX_HISTORY_ROWS = "max-history-rows";
     private static final String GEOIP_RELOAD_TASK = "rba-geoip-reload";
     private static final String GEOIP_RELOAD_INTERVAL_MINUTES = "geoip-reload-interval-minutes";
-    private static final String TOFU_PREFIX = "tofu-";
 
     private int maxHistoryRows;
     private RttMeasurementProvider rttMeasurementProvider;
@@ -63,7 +62,7 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
     private long geoIpReloadIntervalMs;
     private volatile KeycloakSessionFactory sessionFactory;
     private TransactionRunner transactionRunner;
-    private volatile List<ProviderConfigProperty> configProperties = List.of();
+    private List<ProviderConfigProperty> configProperties = List.of();
 
     private static final int DEFAULT_MAX_HISTORY_ROWS = 10_000;
     private static final int DEFAULT_GEOIP_RELOAD_INTERVAL_MINUTES = 15;
@@ -133,15 +132,8 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
         }
         maxHistoryRows = maxRows;
 
-        warnIgnoredTofuRejectKeys(config);
-
-        RiskStepSettings serverDefaults;
-        try {
-            serverDefaults = RiskStepSettings.parse(config::get, RiskStepSettings.BUILT_IN_DEFAULTS);
-        } catch (InvalidRiskStepSettingsException e) {
-            throw new IllegalStateException("RBA Config invalid configuration: " + e.getMessage(), e);
-        }
-        this.configProperties = buildConfigProperties(serverDefaults);
+        RiskStepSettings defaults = RiskStepSettings.BUILT_IN_DEFAULTS;
+        this.configProperties = buildConfigProperties(defaults);
 
         FeatureWeightings weightings;
         try {
@@ -151,33 +143,12 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
         }
 
         EnumMap<EngineKind, RiskEngine> engines = buildEngines(weightings);
-        RiskEngine engine = engines.get(serverDefaults.engine());
-        if (engine instanceof FnnRiskEngine) {
-            logger.warn(
-                    "RBA FNN model=FNN is not production-ready - weights are fitted to another population (thresholds uncalibrated after switching), floor ~500 users, published model is own attack surface. See README warning 'Limits of the bundled FNN model' before enabling.");
-        }
-        if (rttEnabled) {
-            if (engine instanceof FnnRiskEngine) {
-                logger.warn(
-                        "RBA RTT rtt-enabled=true, but FNN does not use RTT for scoring. RTT measurements may be collected but do not affect the FNN risk score.");
-            }
-            if (engine instanceof SimpleRiskEngine) {
-                logger.warn(
-                        "RBA RTT rtt-enabled=true, but SIMPLE does not use RTT for scoring. RTT measurements may be collected but do not affect the SIMPLE risk score.");
-            }
-        }
-
-        this.settingsResolver = new StepSettingsResolver(serverDefaults, engines);
+        this.settingsResolver = new StepSettingsResolver(defaults, engines);
 
         logger.infof(
-                "RBA initialized: version=%s, model=%s, mfa-threshold=%.3f, reject-threshold=%.3f, reject-activated=%s, rtt-enabled=%s, tofu-mode=%s, tofu-threshold=%d,"
-                        + " tofu-risk-threshold-mfa=%.3f, max-history-rows=%d, geoip-reload-interval-minutes=%d, geoip-country-db=%s, geoip-asn-db=%s",
-                RbaVersion.current(), engine.modelId(), serverDefaults.thresholds().mfaThreshold(),
-                serverDefaults.thresholds().rejectThreshold(),
-                serverDefaults.thresholds().rejectThresholdEnabled(), rttEnabled, serverDefaults.tofuMode(),
-                serverDefaults.tofuThreshold(),
-                serverDefaults.tofuThresholds().mfaThreshold(), maxHistoryRows,
-                geoIpReloadIntervalMinutes, countryFile.getPath(), asnFile.getPath());
+                "RBA initialized: version=%s, rtt-enabled=%s, max-history-rows=%d, geoip-reload-interval-minutes=%d, geoip-country-db=%s, geoip-asn-db=%s",
+                RbaVersion.current(), rttEnabled, maxHistoryRows, geoIpReloadIntervalMinutes, countryFile.getPath(),
+                asnFile.getPath());
     }
 
     @Override
@@ -247,16 +218,6 @@ public class RbaAuthenticatorFactory implements AuthenticatorFactory {
 
         if (geoIpComponent != null) {
             geoIpComponent.close();
-        }
-    }
-
-    private static void warnIgnoredTofuRejectKeys(Scope config) {
-        for (String ignored : List.of(TOFU_PREFIX + RiskStepSettings.KEY_THRESHOLD_REJECT_ENABLED,
-                TOFU_PREFIX + RiskStepSettings.KEY_THRESHOLD_REJECT)) {
-            if (config.get(ignored) != null) {
-                logger.warnf("RBA TOFU '%s' is ignored. The TOFU model scores on {0, 0.5, 1} and never rejects: "
-                        + "a regular user on a new device from a new network already reaches 1.0.", ignored);
-            }
         }
     }
 

@@ -2,7 +2,6 @@ package de.jlu.rba.authentication;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -18,7 +17,6 @@ import org.keycloak.models.KeycloakSession;
 import org.mockito.MockedConstruction;
 
 import de.jlu.rba.TestConfigScope;
-import de.jlu.rba.model.decision.TofuMode;
 import de.jlu.rba.model.decision.TofuPolicy;
 import de.jlu.rba.persistence.TransactionRunner;
 import ua_parser.Parser;
@@ -26,8 +24,6 @@ import ua_parser.Parser;
 class RbaAuthenticatorFactoryTest {
 
         private static final String MAX_HISTORY_ROWS = "max-history-rows";
-        private static final String TOFU_THRESHOLD = RiskStepSettings.KEY_TOFU_THRESHOLD;
-        private static final String TOFU_MODE = RiskStepSettings.KEY_TOFU_MODE;
         private static final String GEOIP_INTERVAL = "geoip-reload-interval-minutes";
         private static final String RTT_ENABLED = "rtt-enabled";
 
@@ -88,50 +84,6 @@ class RbaAuthenticatorFactoryTest {
         }
 
         @Test
-        void acceptsTofuThresholdOne() throws Exception {
-                RbaAuthenticatorFactory factory = initializedFactory(
-                                new TestConfigScope().withInt(TOFU_THRESHOLD, 1));
-
-                assertEquals(1, tofuPolicy(factory).threshold());
-        }
-
-        @Test
-        void rejectsZeroTofuThreshold() {
-                RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
-
-                IllegalStateException exception = assertThrows(
-                                IllegalStateException.class,
-                                () -> factory.init(
-                                                new TestConfigScope()
-                                                                .withInt(TOFU_THRESHOLD, 0)));
-
-                InvalidRiskStepSettingsException cause = assertInstanceOf(
-                                InvalidRiskStepSettingsException.class,
-                                exception.getCause());
-                assertEquals(TOFU_THRESHOLD, cause.key());
-                assertEquals("0", cause.rawValue());
-                assertTrue(exception.getMessage().contains(TOFU_THRESHOLD));
-        }
-
-        @Test
-        void rejectsNegativeTofuThreshold() {
-                RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
-
-                IllegalStateException exception = assertThrows(
-                                IllegalStateException.class,
-                                () -> factory.init(
-                                                new TestConfigScope()
-                                                                .withInt(TOFU_THRESHOLD, -1)));
-
-                InvalidRiskStepSettingsException cause = assertInstanceOf(
-                                InvalidRiskStepSettingsException.class,
-                                exception.getCause());
-                assertEquals(TOFU_THRESHOLD, cause.key());
-                assertEquals("-1", cause.rawValue());
-                assertTrue(exception.getMessage().contains(TOFU_THRESHOLD));
-        }
-
-        @Test
         void usesDefaultGeoIpReloadInterval() throws Exception {
                 RbaAuthenticatorFactory factory = initializedFactory(
                                 new TestConfigScope());
@@ -179,51 +131,6 @@ class RbaAuthenticatorFactoryTest {
                 assertEquals(
                                 RiskStepSettings.BUILT_IN_DEFAULTS.tofuMode(),
                                 tofuPolicy(factory).mode());
-        }
-
-        @Test
-        void acceptsConfiguredTofuMode() throws Exception {
-                RbaAuthenticatorFactory factory = initializedFactory(
-                                new TestConfigScope()
-                                                .with(TOFU_MODE, TofuMode.LOG_AND_ALLOW.name()));
-
-                assertEquals(TofuMode.LOG_AND_ALLOW, tofuPolicy(factory).mode());
-        }
-
-        @Test
-        void rejectsUnknownTofuMode() {
-                RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
-
-                IllegalStateException exception = assertThrows(
-                                IllegalStateException.class,
-                                () -> factory.init(
-                                                new TestConfigScope()
-                                                                .with(TOFU_MODE, "UNKNOWN_MODE")));
-
-                InvalidRiskStepSettingsException cause = assertInstanceOf(
-                                InvalidRiskStepSettingsException.class,
-                                exception.getCause());
-                assertEquals(TOFU_MODE, cause.key());
-                assertEquals("UNKNOWN_MODE", cause.rawValue());
-                assertTrue(exception.getMessage().contains(TOFU_MODE));
-        }
-
-        @Test
-        void rejectsNonStrictBooleanRejectActivated() {
-                RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
-
-                IllegalStateException exception = assertThrows(
-                                IllegalStateException.class,
-                                () -> factory.init(
-                                                new TestConfigScope()
-                                                                .with(RiskStepSettings.KEY_THRESHOLD_REJECT_ENABLED,
-                                                                                "yes")));
-
-                InvalidRiskStepSettingsException cause = assertInstanceOf(
-                                InvalidRiskStepSettingsException.class,
-                                exception.getCause());
-                assertEquals(RiskStepSettings.KEY_THRESHOLD_REJECT_ENABLED, cause.key());
-                assertEquals("yes", cause.rawValue());
         }
 
         @Test
