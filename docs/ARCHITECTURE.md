@@ -1,6 +1,6 @@
 # Architecture
 
-This page describes how the extension works inside Keycloak. It covers which parts run when, which data they read and write, and how they behave on failure and in a cluster. Configuration keys are listed in the README, feature extraction is described in [FEATURES.md](FEATURES.md), the scoring models in [ENGINES.md](ENGINES.md) and the tables in [DATA-MODEL.md](DATA-MODEL.md).
+This page describes how the extension works inside Keycloak. It covers which parts run when, which data they read and write, and how they behave on failure and in a cluster. Configuration keys are listed in the [README](../README.md#configuration), feature extraction is described in [FEATURES.md](FEATURES.md), the scoring models in [ENGINES.md](ENGINES.md) and the tables in [DATA-MODEL.md](DATA-MODEL.md).
 
 ## 1. Overview
 
@@ -97,7 +97,7 @@ The risk step runs synchronously in the browser flow, after the password form.
 - A rejection follows a correct password. It is not a guessing attempt, and counting it would let users lock themselves out.
 - The residual risk: over many attempts, the absence of a lockout tells an attacker that the password is correct.
 
-**Logins continued through SSO are not scored.** A login with a valid session cookie never reaches the risk step (README: Authentication flow layout).
+**Logins continued through SSO are not scored.** A login with a valid session cookie never reaches the risk step. The step belongs in the forms sub-flow ([README: Authentication Flow Layout](../README.md#authentication-flow-layout)): a **Required** execution at the top level of the flow disables the alternatives there, including the cookie.
 
 ### 3.3 Event path
 
@@ -127,7 +127,7 @@ The measurement is optional and runs before the user enters credentials. It requ
 
 **The measurement uses the server clock only. The client never sends a number, only an opaque nonce of 32 random bytes.**
 
-The endpoint is unauthenticated. It answers `200` with `text/plain` and `Cache-Control: no-store, no-cache`, `410` for any invalid request and `429` when rate-limited. The rate limit applies per IPv4 address or IPv6 /64 and per node: a burst of 24 requests, refilled at 96 per minute, for at most 10 000 tracked addresses. If the single-use store fails during redemption, the login is escalated ([§5.1](#51-failure-handling)).
+The endpoint is unauthenticated. It answers `200` with `text/plain` and `Cache-Control: no-store, no-cache`, `410` for any invalid request and `429` when rate-limited. The rate limit applies per IPv4 address or IPv6 /64 and per node: a burst of 24 requests, refilled at 96 per minute, for at most 10 000 tracked addresses. Users behind one NAT share a budget. A `429` leaves the login without a measurement, which raises the score but does not fail the login. If the single-use store fails during redemption, the login is escalated ([§5.1](#51-failure-handling)).
 
 ### 3.5 Background tasks
 
@@ -203,11 +203,11 @@ All configuration is server-wide: the engine, the thresholds, rejection on or of
 
 A change takes effect at the next start of a node. The nodes of a cluster must be started with the same values ([§4](#4-cluster)). The event detail `rba-model` shows which engine computed the score of a login ([§5.6](#56-observability)).
 
-The README lists every setting with its default.
+The [README](../README.md#configuration) lists every setting with its default.
 
 ### 5.6 Observability
 
-The risk step adds event details to the Keycloak event of its request:
+**Event details.** The risk step adds event details to the Keycloak event of its request:
 
 | Detail | Content | Set when |
 |---|---|---|
@@ -220,4 +220,28 @@ The risk step adds event details to the Keycloak event of its request:
 
 The details are stored with the event only if the login finishes in the same request, so for `ALLOW` and for denials. After `MFA`, the OTP page is answered in a second request, and the `LOGIN` event written there does not carry them.
 
-The decision line `RBA decision: …` is logged at DEBUG for `ALLOW` and at INFO otherwise. A rejection adds a WARN line. The realm checks from [§3.2](#32-login-path) are logged once per realm and node. A failed statistics load and a failed GeoIP source are logged at most once every five minutes, per realm and node for the statistics and per node for GeoIP, with the number of failures suppressed in between. The first successful attempt afterwards logs a `recovered` line at INFO. The README explains how to evaluate the details (Logging and events) and lists the log lines (Behaviour on failure).
+**Decisions by cause.** The pair of outcome and decision separates risk from defects ([README: Logging and events](../README.md#logging-and-events)). A rising MFA rate looks the same for every cause if you only count prompts. Count the `MFA` pairs in the log lines. The stored events give the other decisions. Their rows without an outcome are the logins with an OTP page together with those continued through SSO. On PostgreSQL:
+
+```sql
+SELECT d ->> 'rba-outcome' AS outcome, d ->> 'rba-decision' AS decision, count(*)
+FROM (SELECT coalesce(details_json_long_value, details_json)::json AS d
+      FROM event_entity WHERE type = 'LOGIN' AND realm_id = '<realm-id>') e
+GROUP BY 1, 2 ORDER BY 3 DESC;
+```
+
+**Log lines.** The decision line `RBA decision: …` is logged at DEBUG for `ALLOW` and at INFO otherwise. A rejection adds a WARN line. With the outcome `SOURCE_UNAVAILABLE` there is no decision line, only the ERROR line of the source. The realm checks from [§3.2](#32-login-path) are logged once per realm and node.
+
+**Log lines during an outage.** A failed statistics load and a failed GeoIP source are logged at most once every five minutes, so that an outage does not write one stack trace per login:
+
+```text
+ERROR [de.jlu.rba.authentication.RbaAuthenticator] RBA stats failure [realm=<realm-id>]: failed to load stats or history. Escalating as SOURCE_UNAVAILABLE (suppressed=0)
+ERROR [de.jlu.rba.authentication.RbaAuthenticator] RBA stats failure [realm=<realm-id>]: failed to load stats or history. Escalating as SOURCE_UNAVAILABLE (suppressed=2 since 2026-12-19T23:46:38Z)
+INFO  [de.jlu.rba.authentication.RbaAuthenticator] RBA stats recovered [realm=<realm-id>]: suppressed=0, last error at 2026-12-19T23:51:45Z
+```
+
+- The first failure is logged at once, followed by the exception and its stack trace. Further failures within five minutes are only counted. The first failure after five minutes logs the line again, with the number of failures suppressed since the previous line.
+- The first successful attempt afterwards logs the `recovered` line at INFO. A `failure` line without a later `recovered` line means the source is still failing.
+- Statistics failures are counted per realm. GeoIP failures are counted once per node, with the reason `GeoIpComponent unavailable since startup` or `GeoIP database lookup execution failed`. The recovery line is `RBA GeoIP recovered: …`. If the files are missing at startup, the startup log also carries `RBA GeoIP failed to initialize GeoIpService. GeoIP lookup will be disabled.`
+- The counters are kept in memory on each node. In a cluster every node logs its own lines, and a restart resets them.
+- Not throttled: `RBA UserAgent analysis failure`, the RTT store (`RBA RTT store remove failed …`), inconsistent statistics (`RBA Stats failed to load global stats snapshot or user history for realm=…`) and engine errors. Each failing login logs its own line.
+- Hibernate logs every failed database statement itself, also without throttling, under the category `org.hibernate.engine.jdbc.spi.SqlExceptionHelper`: a WARN `SQL Error: …, SQLState: …` and an ERROR with the database message. During a database outage, expect these two lines for every login that reaches the risk step. The same category carries Keycloak's own database errors.
