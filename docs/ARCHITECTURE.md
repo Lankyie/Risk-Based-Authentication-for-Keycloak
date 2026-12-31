@@ -53,7 +53,7 @@ Classes below this level are documented in Javadoc.
 | JPA entity provider | `rba-entity-provider` | — | registers the tables and the changelog, schedules rebuild and retention, handles realm and user removal |
 | Realm resource | `rba-rtt` | — | RTT endpoint at `/realms/{realm}/rba-rtt/` |
 
-The factories are registered in `META-INF/services`. The JAR also ships the script `js/rba-rtt.js` as a theme resource and a login theme `rba-rtt`. All configuration is server-wide ([§5.5](#55-configuration)).
+The factories are registered in `META-INF/services`. The JAR also ships the script `js/rba-rtt.js` as a theme resource and a login theme `rba-rtt`. The risk step has its own settings in the realm, everything else is configured server-wide ([§5.5](#55-configuration)).
 
 ## 3. Runtime view
 
@@ -61,7 +61,7 @@ The factories are registered in `META-INF/services`. The JAR also ships the scri
 
 Keycloak calls `init` on every provider factory and then `postInit`. During startup Liquibase applies the extension's changelog. Once the database is migrated, Keycloak publishes a `PostMigrationEvent`.
 
-- **`rba-authenticator`, `init`.** Reads and validates its server-wide configuration and builds the long-lived components: the User-Agent parser, the GeoIP readers with both files loaded into memory, the configured engine and a SIMPLE engine for the TOFU phase. With `rba-model=FNN` it loads and checks the bundled FNN model and logs a warning. It also warns when `rtt-enabled=true` meets an engine that does not use RTT. It logs one line `RBA initialized: …` with the version and the effective configuration.
+- **`rba-authenticator`, `init`.** Reads and validates its server-wide configuration and builds the long-lived components: the User-Agent parser, the GeoIP readers with both files loaded into memory and all three engines, including the bundled FNN model, which is loaded and checked. It logs one line `RBA initialized: …` with the version and the effective server-wide configuration. The settings of the risk step are not known at startup. They are read at each login ([§3.2](#32-login-path)).
 - **`rba-authenticator`, `postInit`.** Registers `rba-geoip-reload` on the node's timer and runs it once.
 - **`rba-entity-provider`, `init`.** Reads and validates the statistics window, the intervals and the retention period. Logs `RBA configuration: …`.
 - **`rba-entity-provider`, `postInit`.** Registers a listener for Keycloak's model events.
@@ -69,19 +69,19 @@ Keycloak calls `init` on every provider factory and then `postInit`. During star
 
 The RTT preparation step and the RTT endpoint read `rtt-enabled` from the scope of `rba-authenticator`. If the key is set in their own scope, it is ignored with a WARN.
 
-An invalid configuration value, a User-Agent parser that cannot be built and, with `rba-model=FNN`, a corrupt bundled FNN model stop Keycloak from starting, because only a restart repairs them. Missing or unreadable GeoIP files do not stop it. Every login is then escalated until the reload finds the files. 
+An invalid server-wide value, a User-Agent parser that cannot be built and a corrupt bundled FNN model stop Keycloak from starting, because only a restart repairs them. Missing or unreadable GeoIP files do not stop it. Every login is then escalated until the reload finds the files. 
 
 ### 3.2 Login path
 
 The risk step runs synchronously in the browser flow, after the password form.
 
-![Login path: messages between browser, browser flow, risk step, feature sources, database, scoring model, MFA condition and event listener, with the branches for a failed source, TOFU, rejection and the second factor](images/login-sequence.drawio.svg)
+![Login path: messages between browser, browser flow, risk step, feature sources, database, scoring model, MFA condition and event listener, with the branches for an invalid setting, a failed source, TOFU, rejection and the second factor](images/login-sequence.drawio.svg)
 
-1. **Realm checks.** Once per realm and node, the step logs a WARN if `rba-history-writer` is not among the realm's event listeners, and an INFO if the realm does not save events.
+1. **Settings and realm checks.** The step reads and checks its settings ([§5.5](#55-configuration)). If a value is invalid, the login is not scored ([§5.1](#51-failure-handling)). Once per realm and node, the step logs a WARN if `rba-history-writer` is not among the realm's event listeners, and an INFO if the realm does not save events.
 2. **Feature resolution.** The step normalises the client IP, analyses the User-Agent and looks up country and ASN. With `rtt-enabled=true` it also redeems the RTT nonce ([§3.4](#34-rtt-measurement)). A value that cannot be resolved becomes the sentinel `__unresolved__`. A source that fails is recorded in the gate.
 3. **Gate.** If a source failed, the login is not scored ([§5.1](#51-failure-handling)).
 4. **Statistics.** The step combines the feature values with realm, user and time into a `LoginContext`. It derives the read set and loads the snapshot in one statement. It then loads the user's history inside the snapshot's window in a second statement, newest rows first and at most `max-history-rows`. Before the first rebuild of a realm there is no snapshot, and the history is empty.
-5. **TOFU.** A user without rows always gets `MFA`. A user with fewer than `tofu-threshold` rows is handled by `tofu-mode`. All others are scored by the engine set in `rba-model`.
+5. **TOFU.** A user without rows always gets `MFA`. A user with fewer than `tofu-threshold` rows is handled by `tofu-mode`. All others are scored by the engine set in `rba-model`. All three keys are settings of the step.
 6. **Scoring.** The engine returns a score in [0,1], and the thresholds map it to a decision. If the statistics are inconsistent or the engine fails, the outcome is `SCORING_FAILED` and the decision is `MFA`.
 7. **Result.** The step adds the event details ([§5.6](#56-observability)), stores the decision in the auth note `rba.decision` for the MFA condition and logs the decision.
    - `REJECT`: the login is denied with the event error `rba_rejected`.
@@ -111,7 +111,7 @@ The listener `rba-history-writer` reacts to two event types.
 
 Realm and user are taken from the event, the timestamp from the risk step. A login without the note writes nothing, for example an SSO continuation or a flow without the risk step. If the write fails, the listener logs an ERROR. The login is not affected, and the row is missing.
 
-**`LOGIN_ERROR`** with a known realm and user produces one failure row with time and client address. It is written in the event's transaction. Errors of the extension itself (`rba_rejected`, `rba_source_unavailable`) are skipped.
+**`LOGIN_ERROR`** with a known realm and user produces one failure row with time and client address. It is written in the event's transaction. Errors of the extension itself (`rba_rejected`, `rba_source_unavailable`, `rba_config_invalid`) are skipped.
 
 As a result, only logins that completed the whole flow enter the history. A login that fails at the second factor leaves a failure row instead.
 
@@ -149,6 +149,7 @@ When a realm is removed, its rows are deleted from all five tables. When a user 
 | State | Lives in | Shared across nodes |
 |---|---|---|
 | Server-wide configuration | start parameters of each node | no. **Must be identical on all nodes** |
+| Settings of the risk step | realm, in Keycloak's database and realm cache | yes |
 | GeoIP databases | memory of each node | no. Every node reloads on its own timer |
 | User-Agent parser | memory of each node | no |
 | RTT nonce state | Keycloak single-use store | yes |
@@ -157,6 +158,7 @@ When a realm is removed, its rows are deleted from all five tables. When a user 
 | History, statistics | database | yes |
 | Rebuild, retention | timer | run on one node per interval. Every node triggers them once at startup, and the rebuild skips realms whose statistics are fresh |
 | One-time warnings | memory of each node | no. Each node warns once per realm |
+| Last seen settings per risk step | memory of each node | no. Each node logs `RBA step effective: …` itself |
 
 All nodes need the same GeoIP files and the same server-wide configuration.
 
@@ -165,11 +167,12 @@ All nodes need the same GeoIP files and the same server-wide configuration.
 
 ### 5.1 Failure handling
 
-The extension distinguishes a failed risk source from a single value that cannot be resolved.
+The extension distinguishes a failed risk source or an invalid setting from a single value that cannot be resolved.
 
 | Situation | Outcome | Decision | History row |
 |---|---|---|---|
 | A risk source is unavailable: the User-Agent analysis throws, the GeoIP databases are not loaded or a lookup fails with an I/O error, the single-use store fails during RTT redemption, the database fails while loading statistics or history | `SOURCE_UNAVAILABLE` | `MFA` if the user has OTP configured, otherwise denied with `rba_source_unavailable` | no |
+| A setting of the risk step is invalid | `CONFIG_INVALID` | `MFA` if the user has OTP configured, otherwise denied with `rba_config_invalid` | no |
 | The statistics are inconsistent or the engine fails | `SCORING_FAILED` | `MFA` | yes |
 | A single value cannot be resolved | `SCORED` | from the score | yes |
 
@@ -177,7 +180,9 @@ Statistics and history are read in a separate transaction that only reads. A dat
 
 A value that cannot be resolved is the sentinel `__unresolved__`. Engines treat it as never seen, and the rebuild leaves it out of the statistics. A failed source never produces substitute values. With every login carrying the same placeholder, that placeholder would become familiar after a few logins and lower the score, which would turn a failure into an open door.
 
-A denial on source failure does not count towards brute-force protection ([§3.2](#32-login-path)).
+An invalid setting is not replaced by its default either. The default can be weaker than what the administrator intended, for example without rejection.
+
+A denial on source failure or on an invalid setting does not count towards brute-force protection ([§3.2](#32-login-path)).
 
 ### 5.2 Bounded work per login
 
@@ -189,21 +194,23 @@ The cost of a login does not grow with the size of the realm.
 
 ### 5.3 Concurrency
 
-Keycloak creates a new risk-step instance per request. It holds references to shared components that are built in `init`. The engine and the thresholds do not change after startup. The GeoIP service is replaced as a whole on reload, through a `volatile` reference. The RTT rate limiter uses one lock per node.
+Keycloak creates a new risk-step instance per request. It holds references to shared components that are built in `init`. The engines do not change after startup. The settings of the step are read once per login, so a login is decided with one consistent set. The GeoIP service is replaced as a whole on reload, through a `volatile` reference. The RTT rate limiter uses one lock per node.
 
 The rebuild replaces the statistics of a realm in one transaction, so a login sees either the old or the new statistics. The history query takes its window from the snapshot. History and statistics therefore always cover the same window, even if a rebuild commits between the two statements.
 
 ### 5.4 Multi-realm
 
-Every table and every key contains `REALM_ID`. Statistics, history and TOFU are kept per realm. Rebuild and retention process each realm separately. The configuration is server-wide and applies to all realms alike: every realm uses the same engine, thresholds and TOFU settings.
+Every table and every key contains `REALM_ID`. Statistics, history and TOFU are kept per realm. Rebuild and retention process each realm separately. Engine, thresholds and TOFU settings belong to the risk step, so every realm has its own. If several flows of a realm contain the step, each has its own settings, and they share the history and the statistics of the realm. The server-wide options apply to all realms alike.
 
 ### 5.5 Configuration
 
-All configuration is server-wide: the engine, the thresholds, rejection on or off, the TOFU mode, threshold and MFA threshold, the statistics window, the rebuild and retention intervals, the retention period, `max-history-rows`, the GeoIP files and their reload interval, and `rtt-enabled`. The values are read once, in the `init` of each factory, and validated. An invalid value stops Keycloak from starting. Each factory logs the effective values in its start line. The keys belong to two scopes, `authenticator/rba-authenticator` and `jpa-entity-provider/rba-entity-provider`.
+The configuration has two levels. The [README](../README.md#configuration) lists every setting with its default.
 
-A change takes effect at the next start of a node. The nodes of a cluster must be started with the same values ([§4](#4-cluster)). The event detail `rba-model` shows which engine computed the score of a login ([§5.6](#56-observability)).
+**Settings of the risk step.** The engine, the thresholds, rejection on or off, and the TOFU mode, threshold and MFA threshold are the configuration of the `Risk-based Authentication` execution in the flow. They are stored in the realm. A change applies from the next login on, on every node and without a restart. The settings are part of the realm export, and a change appears as an admin event if the realm saves admin events. A setting that is missing or empty has its built-in default. There is no server-wide option for these seven keys.
 
-The [README](../README.md#configuration) lists every setting with its default.
+Keycloak offers no hook to validate these settings when they are saved, so the step checks them at every login. An invalid value escalates the login ([§5.1](#51-failure-handling)). Each node logs the effective settings when it first sees them and after every change ([§5.6](#56-observability)).
+
+**Server-wide configuration.** Everything that is bound to the stored data or shared by several providers is set at startup: the statistics window, the rebuild and retention intervals, the retention period, `max-history-rows`, the GeoIP files and their reload interval, and `rtt-enabled`. The values are read once, in the `init` of each factory, and validated. An invalid value stops Keycloak from starting. Each factory logs the effective values in its start line. The keys belong to two scopes, `authenticator/rba-authenticator` and `jpa-entity-provider/rba-entity-provider`. A change takes effect at the next start of a node, and the nodes of a cluster must be started with the same values ([§4](#4-cluster)).
 
 ### 5.6 Observability
 
@@ -211,16 +218,16 @@ The [README](../README.md#configuration) lists every setting with its default.
 
 | Detail | Content | Set when |
 |---|---|---|
-| `rba-outcome` | `SCORED`, `TOFU`, `SOURCE_UNAVAILABLE` or `SCORING_FAILED` | always |
-| `rba-decision` | `ALLOW`, `MFA` or `REJECT` | the login was not denied for an unavailable source |
+| `rba-outcome` | `SCORED`, `TOFU`, `SOURCE_UNAVAILABLE`, `CONFIG_INVALID` or `SCORING_FAILED` | always |
+| `rba-decision` | `ALLOW`, `MFA` or `REJECT` | the login was not denied for an unavailable source or an invalid setting |
 | `rba-model` | engine that computed the score | an engine ran |
 | `rba-score` | the score, six decimal places | an engine returned a score |
 | `rba-user-rows` | rows of the user that were loaded | the history was loaded |
 | `rba-tofu-mode` | TOFU mode | the user has fewer than `tofu-threshold` rows |
 
-The details are stored with the event only if the login finishes in the same request, so for `ALLOW` and for denials. After `MFA`, the OTP page is answered in a second request, and the `LOGIN` event written there does not carry them.
+The details are stored with the event only if the login finishes in the same request. That is the case for denials and for an `ALLOW` without a further page. If another page follows, such as the OTP page, a required action or a consent screen, Keycloak writes the `LOGIN` event in a later request, and it does not carry them. This includes every login that was escalated to `MFA`.
 
-**Decisions by cause.** The pair of outcome and decision separates risk from defects ([README: Logging and events](../README.md#logging-and-events)). A rising MFA rate looks the same for every cause if you only count prompts. Count the `MFA` pairs in the log lines. The stored events give the other decisions. Their rows without an outcome are the logins with an OTP page together with those continued through SSO. On PostgreSQL:
+**Decisions by cause.** The pair of outcome and decision separates risk from defects ([README: Logging and events](../README.md#logging-and-events)). A rising MFA rate looks the same for every cause if you only count prompts. Count the `MFA` pairs in the log lines. The stored events give the other decisions. Their rows without an outcome are the logins with a further page together with those continued through SSO. On PostgreSQL:
 
 ```sql
 SELECT d ->> 'rba-outcome' AS outcome, d ->> 'rba-decision' AS decision, count(*)
@@ -229,19 +236,31 @@ FROM (SELECT coalesce(details_json_long_value, details_json)::json AS d
 GROUP BY 1, 2 ORDER BY 3 DESC;
 ```
 
-**Log lines.** The decision line `RBA decision: …` is logged at DEBUG for `ALLOW` and at INFO otherwise. A rejection adds a WARN line. With the outcome `SOURCE_UNAVAILABLE` there is no decision line, only the ERROR line of the source. The realm checks from [§3.2](#32-login-path) are logged once per realm and node.
+**Log lines.** The decision line `RBA decision: …` is logged at DEBUG for `ALLOW` and at INFO otherwise. A rejection adds a WARN line. With the outcomes `SOURCE_UNAVAILABLE` and `CONFIG_INVALID` there is no decision line, only the ERROR line with the cause. The realm checks from [§3.2](#32-login-path) are logged once per realm and node.
 
-**Log lines during an outage.** A failed statistics load and a failed GeoIP source are logged at most once every five minutes, so that an outage does not write one stack trace per login:
+**Effective settings of a risk step.** At the first login through a step, and at the first login after its settings have changed, each node logs one line at INFO:
+
+```text
+INFO  [de.jlu.rba.authentication.RbaAuthenticator] RBA step effective: realm=<realm-id>, alias=<alias>, execution=<execution-id>, model=EXTEND, mfa-threshold=0.500, reject-threshold=0.800, reject-activated=false, tofu-mode=REQUIRE_MFA, tofu-threshold=12, tofu-risk-threshold-mfa=0.500
+```
+
+- `alias` is the name given to the settings in the Admin Console. `alias=<none>` means that nothing has been saved and the defaults apply.
+- With `reject-activated=false` the reject threshold is not used. The line then shows its default, not a value saved in the form.
+- With the engine FNN a WARN follows, because the bundled model is not production-ready ([README: Limits of the bundled FNN model](../README.md#limits-of-the-bundled-fnn-model)). With `rtt-enabled=true` and SIMPLE or FNN, a WARN says that the engine does not use RTT.
+- The line is also written again after a restart, because the last seen settings are kept in memory.
+
+**Log lines during an outage.** A failed statistics load, a failed GeoIP source and an invalid setting of a risk step are logged at most once every five minutes, so that an outage does not write one stack trace per login:
 
 ```text
 ERROR [de.jlu.rba.authentication.RbaAuthenticator] RBA stats failure [realm=<realm-id>]: failed to load stats or history. Escalating as SOURCE_UNAVAILABLE (suppressed=0)
 ERROR [de.jlu.rba.authentication.RbaAuthenticator] RBA stats failure [realm=<realm-id>]: failed to load stats or history. Escalating as SOURCE_UNAVAILABLE (suppressed=2 since 2026-12-19T23:46:38Z)
 INFO  [de.jlu.rba.authentication.RbaAuthenticator] RBA stats recovered [realm=<realm-id>]: suppressed=0, last error at 2026-12-19T23:51:45Z
+ERROR [de.jlu.rba.authentication.RbaAuthenticator] RBA Config failure [config=<config-id>]: realm=<realm-id>, alias=<alias>, risk-threshold-mfa: 'abc' is not a number between 0.10 and 0.99. Escalating as CONFIG_INVALID (suppressed=0)
 ```
 
-- The first failure is logged at once, followed by the exception and its stack trace. Further failures within five minutes are only counted. The first failure after five minutes logs the line again, with the number of failures suppressed since the previous line.
+- The first failure is logged at once, followed by the exception and its stack trace if there is one. Further failures within five minutes are only counted. The first failure after five minutes logs the line again, with the number of failures suppressed since the previous line.
 - The first successful attempt afterwards logs the `recovered` line at INFO. A `failure` line without a later `recovered` line means the source is still failing.
-- Statistics failures are counted per realm. GeoIP failures are counted once per node, with the reason `GeoIpComponent unavailable since startup` or `GeoIP database lookup execution failed`. The recovery line is `RBA GeoIP recovered: …`. If the files are missing at startup, the startup log also carries `RBA GeoIP failed to initialize GeoIpService. GeoIP lookup will be disabled.`
+- Statistics failures are counted per realm. GeoIP failures are counted once per node, with the reason `GeoIpComponent unavailable since startup` or `GeoIP database lookup execution failed`. The recovery line is `RBA GeoIP recovered: …`. Invalid settings are counted per saved configuration, and `RBA Config recovered [config=<config-id>]: …` means that this configuration is valid again. If the files are missing at startup, the startup log also carries `RBA GeoIP failed to initialize GeoIpService. GeoIP lookup will be disabled.`
 - The counters are kept in memory on each node. In a cluster every node logs its own lines, and a restart resets them.
 - Not throttled: `RBA UserAgent analysis failure`, the RTT store (`RBA RTT store remove failed …`), inconsistent statistics (`RBA Stats failed to load global stats snapshot or user history for realm=…`) and engine errors. Each failing login logs its own line.
 - Hibernate logs every failed database statement itself, also without throttling, under the category `org.hibernate.engine.jdbc.spi.SqlExceptionHelper`: a WARN `SQL Error: …, SQLState: …` and an ERROR with the database message. During a database outage, expect these two lines for every login that reaches the risk step. The same category carries Keycloak's own database errors.

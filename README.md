@@ -21,7 +21,10 @@
   - [Logging and events](#logging-and-events)
   - [Behaviour on failure](#behaviour-on-failure)
   - [Upgrading](#upgrading)
+    - [From 0.1.0 to 0.2.0](#from-010-to-020)
+    - [Keycloak upgrades and removal](#keycloak-upgrades-and-removal)
 - [Configuration](#configuration)
+  - [Risk step settings](#risk-step-settings)
   - [Authenticator scope](#authenticator-scope)
   - [Statistics and retention](#statistics-and-retention)
 - [Data protection and retention](#data-protection-and-retention)
@@ -61,13 +64,13 @@ For the extension architecture, see [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 2. Set up the realm with the [Activation Checklist](#activation-checklist).
 3. Log in. The first login always requires a second factor, because there is no history to score yet. Afterwards the table `rba_login_history` holds one row.
 
-No option is required. By default the extension uses EXTEND, asks for a second factor from a score of 0.5 and never denies ([Configuration](#configuration)).
+No setting is required. By default the extension uses EXTEND, asks for a second factor from a score of 0.5 and never denies ([Configuration](#configuration)).
 
 ## Help and Community
 Report bugs and questions as [GitHub Issues](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak/issues). Report security problems only as described in [SECURITY.md](SECURITY.md).
 
 Known issues:
-- **The `LOGIN` event of a login with an OTP page carries no `rba-*` details.** The decision, the second factor and the history row are not affected, and the server log has the decision ([Logging and events](#logging-and-events)).
+- **The `LOGIN` event carries no `rba-*` details if another page follows the password form**, such as the OTP page or a required action. The decision, the second factor and the history row are not affected, and the server log has the decision ([Logging and events](#logging-and-events)).
 - **Only the browser flow is supported.** Other flows, such as direct grant, and sessions continued through SSO are not scored.
 
 # Installation
@@ -79,10 +82,10 @@ Known issues:
 | Java | 21, which is also the minimum |
 | Database | PostgreSQL 16. Others are [untested](docs/DATA-MODEL.md#supported-databases) |
 
-The Keycloak versions were tested by hand in the official container image. CI builds and tests every commit against 26.3.5 and 26.8.4, with the persistence tests on H2. Anything not listed is untested, not unsupported.
+The Keycloak versions were tested by hand in the official container image, the [risk step settings](#risk-step-settings) on 26.8.4 only. CI builds and tests every commit against 26.3.5 and 26.8.4, with the persistence tests on H2. Anything not listed is untested, not unsupported.
 
 ### Keycloak 26.2 and older
-- Write the options in this README with single hyphens, for example `--spi-authenticator-rba-authenticator-rba-model=`. The format with `--` is ignored without a message, and the extension runs with its defaults.
+- Write the options in this README with single hyphens, for example `--spi-authenticator-rba-authenticator-rtt-enabled=`. The format with `--` is ignored without a message, and the extension runs with its defaults.
 - In a copy of the `browser` flow, the conditional sub-flow is called `Browser - Conditional OTP`, and `OTP Form` is already **Required**.
 
 ## GeoIP Databases
@@ -107,7 +110,7 @@ Each step fails silently when missed.
 | 5 | In the same sub-flow: `OTP Form` changed from **Alternative** to **Required** | A user without OTP gets the OTP setup | Users without OTP get HTTP 400, and the log shows `KC-SERVICES0013: Failed authentication` |
 | 6 | Required action **Configure OTP** enabled | As step 5 | Users without OTP fail at the OTP step, in a new realm all of them |
 
-At startup, the line `RBA initialized: …` shows the version and the effective settings. Six WARN lines `KC-SERVICES0047: … is implementing the internal SPI …` are expected. After the first rebuild, `rba_stat_global` holds a row for the realm.
+At startup, the line `RBA initialized: …` shows the version and the server-wide options. The first login through the risk step logs its settings as `RBA step effective: …`. Six WARN lines `KC-SERVICES0047: … is implementing the internal SPI …` are expected. After the first rebuild, `rba_stat_global` holds a row for the realm.
 
 ## Authentication Flow Layout
 ```text
@@ -126,7 +129,7 @@ The IP, country and ASN features use the client address as Keycloak resolves it.
 
 # Operation
 ## Choosing an engine
-Set with `rba-model`. The engine applies to all realms and scores users past the [TOFU phase](#new-users-tofu).
+Set with **Risk model** in the [risk step settings](#risk-step-settings). The engine scores users past the [TOFU phase](#new-users-tofu).
 
 | | SIMPLE | EXTEND (default) | FNN |
 |---|---|---|---|
@@ -141,7 +144,7 @@ Switching the engine changes the score distribution. Re-tune the thresholds afte
 ### Limits of the bundled FNN model
 
 > [!WARNING]
-> **Select `rba-model=FNN` in production at your own risk.** The bundled weights `fnn-rba-rotter-2025` come from Rotter et al. [4] and were trained on a specific population. In the authors' words they are optimised for a fixed dataset and are not proven to be safe for use on every dataset.
+> **Select the risk model `FNN` in production at your own risk.** The bundled weights `fnn-rba-rotter-2025` come from Rotter et al. [4] and were trained on a specific population. In the authors' words they are optimised for a fixed dataset and are not proven to be safe for use on every dataset.
 
 | Limit | What to do |
 |---|---|
@@ -151,7 +154,7 @@ Switching the engine changes the score distribution. Re-tune the thresholds afte
 | **The model is public and not monotone.** Some suspicious combinations can score lower than less suspicious ones, and an attacker can search for them offline. | Do not treat a low FNN score as stronger evidence than a low EXTEND score. Where that matters, use EXTEND. |
 
 ## New users (TOFU)
-A user counts as new while they have fewer than `tofu-threshold` (default 12) recorded logins in the statistics window, counted at the last statistics rebuild.
+A user counts as new while they have fewer than `tofu-threshold` (default 12) recorded logins in the statistics window, counted at the last statistics rebuild. The TOFU settings belong to the [risk step](#risk-step-settings).
 
 | Recorded logins | Behaviour |
 |---|---|
@@ -189,59 +192,81 @@ What it costs:
 If you do not use the measurement, `--spi-realm-restapi-extension--rba-rtt--enabled=false` (build-time option) removes the endpoint.
 
 ## Logging and events
-Decisions are logged as `RBA decision: …`, at `INFO` for `MFA` and `REJECT` and at `DEBUG` for `ALLOW`. If a risk source is unavailable, there is only the `ERROR` line of the source. The risk step also writes `rba-*` details into the Keycloak event of its request, stored when **Save events** is on. [ARCHITECTURE.md](docs/ARCHITECTURE.md#56-observability) lists the details, an example query and the log lines during an outage.
+Decisions are logged as `RBA decision: …`, at `INFO` for `MFA` and `REJECT` and at `DEBUG` for `ALLOW`. If a risk source is unavailable or a setting of the risk step is invalid, there is only the `ERROR` line with the cause. The risk step also writes `rba-*` details into the Keycloak event of its request, stored when **Save events** is on. [ARCHITECTURE.md](docs/ARCHITECTURE.md#56-observability) lists the details, an example query and the log lines during an outage.
 
-- **Denials** are `LOGIN_ERROR` events with the error `rba_rejected` (score above the reject threshold) or `rba_source_unavailable` ([Behaviour on failure](#behaviour-on-failure)). The user sees "Invalid username or password" in both cases. Neither counts towards Keycloak's brute-force protection.
+- **Denials** are `LOGIN_ERROR` events with the error `rba_rejected` (score at or above the reject threshold), `rba_source_unavailable` or `rba_config_invalid` ([Behaviour on failure](#behaviour-on-failure)). The user sees "Invalid username or password" in all cases. None of them counts towards Keycloak's brute-force protection.
 - **Watch the MFA rate by cause.** The pair of `rba-outcome` and `rba-decision` separates risk from defects: `(SCORED, MFA)` is risk, `(TOFU, MFA)` is a new user, `(SCORING_FAILED, MFA)` is a defect. Count these pairs in the log lines.
 
 ## Behaviour on failure
 Two failure classes exist:
 
-- **A risk source is unavailable** (fail-closed): no score is computed and the login is escalated.
+- **A risk source is unavailable or a setting of the risk step is invalid** (fail-closed): no score is computed and the login is escalated.
 - **A single value cannot be resolved** (IP not in the GeoIP database, unparseable User-Agent, no RTT measurement): the feature gets the sentinel `__unresolved__` and the login is scored normally.
 
 | What fails | Result for the login | How to recognise it |
 |---|---|---|
-| GeoIP files or lookup, User-Agent analysis, database while loading history or statistics, RTT store | User with OTP: second factor. User without OTP: denied. No history row | `rba-outcome=SOURCE_UNAVAILABLE` or `LOGIN_ERROR` with `rba_source_unavailable`, and an `ERROR` line that names the source |
-| Engine error, inconsistent statistics | `MFA` | `rba-outcome=SCORING_FAILED`, `ERROR` in the log |
+| GeoIP files or lookup, User-Agent analysis, database while loading history or statistics, RTT store | User with OTP: second factor. User without OTP: denied. No history row | An `ERROR` line that names the source. A denied login also leaves a `LOGIN_ERROR` event with `rba_source_unavailable` |
+| Invalid value in the [risk step settings](#risk-step-settings) | As above, for every login through this step | The `ERROR` line `RBA Config failure …` with the key and the value, at most every five minutes, and `RBA Config recovered …` after the correction. A denied login also leaves a `LOGIN_ERROR` event with `rba_config_invalid` |
+| Engine error, inconsistent statistics | `MFA` | `outcome=SCORING_FAILED` in the decision line, `ERROR` in the log |
 | History row cannot be written | Login succeeds, row missing | `ERROR` in the log |
 | GeoIP reload | Previous databases stay in use | `RBA GeoIP reload failed, keeping previous databases.` |
-| No statistics yet (new realm, before the first rebuild) | Not a failure. Every login is treated as without history: `MFA` | `rba-outcome=TOFU`, `rba-user-rows=0` |
+| No statistics yet (new realm, before the first rebuild) | Not a failure. Every login is treated as without history: `MFA` | `outcome=TOFU` and `user_rows=0` in the decision line |
 
-- **Three faults stop Keycloak from starting**, because only a restart repairs them: an invalid setting, a User-Agent parser that cannot be built and, with `rba-model=FNN`, a corrupt bundled FNN model. Missing GeoIP files do not stop it.
+- **Three faults stop Keycloak from starting**, because only a restart repairs them: an invalid server-wide option, a User-Agent parser that cannot be built and a corrupt bundled FNN model. Missing GeoIP files do not stop it.
 - **The check for a second factor recognises OTP only.** If your MFA sub-flow uses something else, such as WebAuthn, users without OTP are denied when a source is unavailable.
 
 ## Upgrading
 Replace the JAR and remove the old one from `providers/`. Schema changes are applied at startup.
 
+### From 0.1.0 to 0.2.0
+The engine, the thresholds and the TOFU settings moved from `--spi-…` options to the [risk step settings](#risk-step-settings) in the Admin Console. The keys keep their names. The database schema does not change, and history, statistics and flow stay in use.
+
+1. Note your values for the seven keys, then replace the JAR.
+2. Enter them at the risk step **in every realm that uses the extension**. The options applied to all realms, the settings apply to one step. Until then the defaults apply, which never deny a login.
+3. Remove the old options. They are ignored without a message.
+4. Log in once per realm and check the line `RBA step effective: …`. The line `RBA initialized: …` no longer contains these settings.
+
+If you evaluate events or logs, add the error `rba_config_invalid` and the outcome `CONFIG_INVALID` ([Behaviour on failure](#behaviour-on-failure)).
+
+### Keycloak upgrades and removal
 Before you upgrade Keycloak, test the new version with the extension. It uses SPIs that Keycloak treats as internal and may change without notice.
 
 If you remove the extension, its five `RBA_*` tables and the table `DATABASECHANGELOG_RBA_ENTITY` stay in the database.
 
 # Configuration
-All settings are server-wide, apply to every realm and are read at startup. An invalid value stops the server from starting.
+There are two levels:
 
-**A key on the wrong scope or with a typo is ignored without a message.** Check the effective values in the startup lines `RBA initialized: …` (authenticator scope) and `RBA configuration: …` (statistics and retention).
+- **[Risk step settings](#risk-step-settings)** decide what happens to a login. They are set in the Admin Console and stored in the realm.
+- **Server-wide options** ([authenticator scope](#authenticator-scope), [statistics and retention](#statistics-and-retention)) apply to every realm and are read at startup. An invalid value stops the server from starting. **A key on the wrong scope or with a typo is ignored without a message.** Check the effective values in the startup lines `RBA initialized: …` and `RBA configuration: …`.
+
+## Risk step settings
+Open the settings (gear icon) of `Risk-based Authentication` in your flow. A change applies from the next login, without a restart.
+
+| Setting | Key | Description | Default | Invalid if |
+|---|---|---|---|---|
+| Risk model | `rba-model` | Engine for users past TOFU: `SIMPLE`, `EXTEND`, `FNN` ([Choosing an engine](#choosing-an-engine)) | `EXTEND` | unknown |
+| MFA risk threshold | `risk-threshold-mfa` | Score from which a second factor is required | `0.5` | not a number, outside 0.10 to 0.99 |
+| Reject high-risk logins | `risk-threshold-reject-logins-activated` | Enables denial from the reject risk threshold | `false` | not `true` or `false` |
+| Reject risk threshold | `risk-threshold-reject-logins` | Score from which the login is denied. Read only when denial is enabled | `0.8` | not a number, outside 0.10 to 0.99, not greater than the MFA risk threshold |
+| TOFU mode | `tofu-mode` | Behaviour in the TOFU phase: `REQUIRE_MFA`, `LOG_AND_ALLOW`, `SIMPLE` ([New users](#new-users-tofu)) | `REQUIRE_MFA` | unknown |
+| TOFU history threshold | `tofu-threshold` | Recorded logins in the statistics window from which the risk model scores | `12` | not a whole number, ≤ 0 |
+| TOFU MFA risk threshold | `tofu-risk-threshold-mfa` | MFA threshold for the TOFU mode `SIMPLE`, checked in every mode. There is no reject threshold for TOFU, because TOFU never denies | `0.5` | not a number, outside 0.10 to 0.99 |
+
+An empty field means the default. Decimal numbers need a dot. Leave Keycloak's own fields **Authenticator Reference** and **Authenticator Reference Max Age** empty: the risk check is not an authentication method.
+
+> [!WARNING]
+> Keycloak does not check these values when you save them. With an invalid value, every login through the step is escalated ([Behaviour on failure](#behaviour-on-failure)). Log in once after each change and check the line `RBA step effective: …` in the server log. Each node writes it at the first login through the step and whenever the effective settings change.
 
 ## Authenticator scope
 `--spi-authenticator--rba-authenticator--<property>=`
 
 | Property | Description | Default | Rejected at startup if |
 |---|---|---|---|
-| `rba-model` | Engine for users past TOFU: `SIMPLE`, `EXTEND`, `FNN` ([Choosing an engine](#choosing-an-engine)) | `EXTEND` | blank or unknown. With `FNN`: the bundled model cannot be loaded |
-| `risk-threshold-mfa` | Score from which a second factor is required | `0.5` | not a number, outside 0.10 to 0.99 |
-| `risk-threshold-reject-logins-activated` | Enables denial above `risk-threshold-reject-logins` | `false` | - |
-| `risk-threshold-reject-logins` | Score from which the login is denied. Read only when denial is enabled | `0.8` | not a number, outside 0.10 to 0.99, not greater than `risk-threshold-mfa` |
-| `tofu-mode` | Behaviour in the TOFU phase: `REQUIRE_MFA`, `LOG_AND_ALLOW`, `SIMPLE` ([New users](#new-users-tofu)) | `REQUIRE_MFA` | blank or unknown |
-| `tofu-threshold` | Recorded logins in the statistics window from which `rba-model` scores | `12` | ≤ 0 |
-| `tofu-risk-threshold-mfa` | MFA threshold for `tofu-mode=SIMPLE` | `0.5` | not a number, outside 0.10 to 0.99 |
 | `max-history-rows` | Upper bound on history rows read per login. Set high on purpose: a low value scores users on a truncated sample | `10000` | ≤ 0 |
 | `country-db-path` | GeoLite2 Country file | `/opt/keycloak/data/geoip/GeoLite2-Country.mmdb` | - (a missing file escalates logins) |
 | `asn-db-path` | GeoLite2 ASN file | `/opt/keycloak/data/geoip/GeoLite2-ASN.mmdb` | - (as above) |
 | `geoip-reload-interval-minutes` | How often each node checks the GeoIP files for changes | `15` | ≤ 0 |
 | `rtt-enabled` | Round-trip time: scoring, script delivery and endpoint ([Round-trip time](#round-trip-time-optional)) | `false` | - |
-
-There is no reject threshold for TOFU, because TOFU never denies.
 
 ## Statistics and retention
 `--spi-jpa-entity-provider--rba-entity-provider--<property>=`
