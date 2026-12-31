@@ -128,7 +128,7 @@ s = \frac{1}{1 + e^{-(r - m)/k}}, \qquad m = 0,\ k = 1 \quad\Rightarrow\quad s =
 The mapping is monotone. It changes what a threshold means, not the order of logins.
 
 **Behaviour worth knowing:**
-- A value the user has never shown contributes the fixed term $\ln 4$, whatever its frequency in the realm. A value the user has shown rarely has no such cap. In a large realm, a completely new value can therefore score lower than a rare one.
+- A value the user has never shown contributes the fixed term $\ln 4$, whatever its frequency in the realm. A value the user has shown rarely has no such cap. In a large realm, a completely new value can therefore score lower than a rare one. The same applies to a new User-Agent that shares only a coarse feature with the history: a single login from one phone can raise the score of every other phone, because the device type is then no longer completely new.
 - With `rtt-enabled=true`, a login without a measurement has no local RTT likelihood and gets the $\ln 4$ term. Users who block JavaScript score higher.
 - The resolution of the score grows with the number of rows in the realm. The same threshold behaves differently in a small and in a large realm.
 - EXTEND needs at least one row and one user in the window, and the user's rows must not exceed the realm's rows. Otherwise the login ends as `SCORING_FAILED` and gets `MFA`. A user without rows would score 1. Behind TOFU this does not occur, because users without rows always get `MFA`.
@@ -172,7 +172,7 @@ Read the README section [Limits of the bundled FNN model](../README.md#limits-of
 |---|---|---|---|---|---|
 | Score | 0.691 | 0.632 | 0.573 | 0.019 | 1.0e-04 |
 
-Below about 500 users the score collapses for every login. The collapse happens before the threshold is applied, so no threshold compensates for it.
+Below about 500 users the score collapses for every login. The collapse happens before the threshold is applied, so no threshold compensates for it. The log and `rba-score` show six decimal places, so such a score can appear as `0.000000`, even for a login from an unknown country and device.
 
 **Pockets.** A neural network is not monotone in its inputs. It can have pockets, input combinations that score lower than more suspicious ones. With the weights public, an attacker can search for them offline, without login attempts. The victim's own history stays unknown to them, but the realm-wide likelihoods of common browsers, systems and countries are easy to estimate.
 

@@ -21,6 +21,8 @@
   - [Logging and events](#logging-and-events)
   - [Behaviour on failure](#behaviour-on-failure)
   - [Upgrading](#upgrading)
+    - [From 0.1.0 to 0.2.0](#from-010-to-020)
+    - [Keycloak upgrades and removal](#keycloak-upgrades-and-removal)
 - [Configuration](#configuration)
   - [Risk step settings](#risk-step-settings)
   - [Authenticator scope](#authenticator-scope)
@@ -68,7 +70,7 @@ No setting is required. By default the extension uses EXTEND, asks for a second 
 Report bugs and questions as [GitHub Issues](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak/issues). Report security problems only as described in [SECURITY.md](SECURITY.md).
 
 Known issues:
-- **The `LOGIN` event of a login with an OTP page carries no `rba-*` details.** The decision, the second factor and the history row are not affected, and the server log has the decision ([Logging and events](#logging-and-events)).
+- **The `LOGIN` event carries no `rba-*` details if another page follows the password form**, such as the OTP page or a required action. The decision, the second factor and the history row are not affected, and the server log has the decision ([Logging and events](#logging-and-events)).
 - **Only the browser flow is supported.** Other flows, such as direct grant, and sessions continued through SSO are not scored.
 
 # Installation
@@ -80,7 +82,7 @@ Known issues:
 | Java | 21, which is also the minimum |
 | Database | PostgreSQL 16. Others are [untested](docs/DATA-MODEL.md#supported-databases) |
 
-The Keycloak versions were tested by hand in the official container image. CI builds and tests every commit against 26.3.5 and 26.8.4, with the persistence tests on H2. Anything not listed is untested, not unsupported.
+The Keycloak versions were tested by hand in the official container image, the [risk step settings](#risk-step-settings) on 26.8.4 only. CI builds and tests every commit against 26.3.5 and 26.8.4, with the persistence tests on H2. Anything not listed is untested, not unsupported.
 
 ### Keycloak 26.2 and older
 - Write the options in this README with single hyphens, for example `--spi-authenticator-rba-authenticator-rtt-enabled=`. The format with `--` is ignored without a message, and the extension runs with its defaults.
@@ -203,12 +205,12 @@ Two failure classes exist:
 
 | What fails | Result for the login | How to recognise it |
 |---|---|---|
-| GeoIP files or lookup, User-Agent analysis, database while loading history or statistics, RTT store | User with OTP: second factor. User without OTP: denied. No history row | `rba-outcome=SOURCE_UNAVAILABLE` or `LOGIN_ERROR` with `rba_source_unavailable`, and an `ERROR` line that names the source |
-| Invalid value in the [risk step settings](#risk-step-settings) | As above, for every login through this step | `rba-outcome=CONFIG_INVALID` or `LOGIN_ERROR` with `rba_config_invalid`, and the `ERROR` line `RBA Config failure …` with the key and the value |
-| Engine error, inconsistent statistics | `MFA` | `rba-outcome=SCORING_FAILED`, `ERROR` in the log |
+| GeoIP files or lookup, User-Agent analysis, database while loading history or statistics, RTT store | User with OTP: second factor. User without OTP: denied. No history row | An `ERROR` line that names the source. A denied login also leaves a `LOGIN_ERROR` event with `rba_source_unavailable` |
+| Invalid value in the [risk step settings](#risk-step-settings) | As above, for every login through this step | The `ERROR` line `RBA Config failure …` with the key and the value, at most every five minutes, and `RBA Config recovered …` after the correction. A denied login also leaves a `LOGIN_ERROR` event with `rba_config_invalid` |
+| Engine error, inconsistent statistics | `MFA` | `outcome=SCORING_FAILED` in the decision line, `ERROR` in the log |
 | History row cannot be written | Login succeeds, row missing | `ERROR` in the log |
 | GeoIP reload | Previous databases stay in use | `RBA GeoIP reload failed, keeping previous databases.` |
-| No statistics yet (new realm, before the first rebuild) | Not a failure. Every login is treated as without history: `MFA` | `rba-outcome=TOFU`, `rba-user-rows=0` |
+| No statistics yet (new realm, before the first rebuild) | Not a failure. Every login is treated as without history: `MFA` | `outcome=TOFU` and `user_rows=0` in the decision line |
 
 - **Three faults stop Keycloak from starting**, because only a restart repairs them: an invalid server-wide option, a User-Agent parser that cannot be built and a corrupt bundled FNN model. Missing GeoIP files do not stop it.
 - **The check for a second factor recognises OTP only.** If your MFA sub-flow uses something else, such as WebAuthn, users without OTP are denied when a source is unavailable.
@@ -216,8 +218,17 @@ Two failure classes exist:
 ## Upgrading
 Replace the JAR and remove the old one from `providers/`. Schema changes are applied at startup.
 
-**From 0.1.0:** the engine, the thresholds and the TOFU settings are no longer `--spi-…` options. Enter your values in the [risk step settings](#risk-step-settings). The old options are ignored without a message, and the defaults apply, which never deny a login.
+### From 0.1.0 to 0.2.0
+The engine, the thresholds and the TOFU settings moved from `--spi-…` options to the [risk step settings](#risk-step-settings) in the Admin Console. The keys keep their names. The database schema does not change, and history, statistics and flow stay in use.
 
+1. Note your values for the seven keys, then replace the JAR.
+2. Enter them at the risk step **in every realm that uses the extension**. The options applied to all realms, the settings apply to one step. Until then the defaults apply, which never deny a login.
+3. Remove the old options. They are ignored without a message.
+4. Log in once per realm and check the line `RBA step effective: …`. The line `RBA initialized: …` no longer contains these settings.
+
+If you evaluate events or logs, add the error `rba_config_invalid` and the outcome `CONFIG_INVALID` ([Behaviour on failure](#behaviour-on-failure)).
+
+### Keycloak upgrades and removal
 Before you upgrade Keycloak, test the new version with the extension. It uses SPIs that Keycloak treats as internal and may change without notice.
 
 If you remove the extension, its five `RBA_*` tables and the table `DATABASECHANGELOG_RBA_ENTITY` stay in the database.
