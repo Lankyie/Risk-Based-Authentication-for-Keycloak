@@ -75,7 +75,7 @@ An invalid server-wide value, a User-Agent parser that cannot be built and a cor
 
 The risk step runs synchronously in the browser flow, after the password form.
 
-![Login path: messages between browser, browser flow, risk step, feature sources, database, scoring model, MFA condition and event listener, with the branches for a failed source, TOFU, rejection and the second factor](images/login-sequence.drawio.svg)
+![Login path: messages between browser, browser flow, risk step, feature sources, database, scoring model, MFA condition and event listener, with the branches for an invalid setting, a failed source, TOFU, rejection and the second factor](images/login-sequence.drawio.svg)
 
 1. **Settings and realm checks.** The step reads and checks its settings ([§5.5](#55-configuration)). If a value is invalid, the login is not scored ([§5.1](#51-failure-handling)). Once per realm and node, the step logs a WARN if `rba-history-writer` is not among the realm's event listeners, and an INFO if the realm does not save events.
 2. **Feature resolution.** The step normalises the client IP, analyses the User-Agent and looks up country and ASN. With `rtt-enabled=true` it also redeems the RTT nonce ([§3.4](#34-rtt-measurement)). A value that cannot be resolved becomes the sentinel `__unresolved__`. A source that fails is recorded in the gate.
@@ -225,9 +225,9 @@ Keycloak offers no hook to validate these settings when they are saved, so the s
 | `rba-user-rows` | rows of the user that were loaded | the history was loaded |
 | `rba-tofu-mode` | TOFU mode | the user has fewer than `tofu-threshold` rows |
 
-The details are stored with the event only if the login finishes in the same request, so for `ALLOW` and for denials. After `MFA`, the OTP page is answered in a second request, and the `LOGIN` event written there does not carry them.
+The details are stored with the event only if the login finishes in the same request. That is the case for denials and for an `ALLOW` without a further page. If another page follows, such as the OTP page, a required action or a consent screen, Keycloak writes the `LOGIN` event in a later request, and it does not carry them. This includes every login that was escalated to `MFA`.
 
-**Decisions by cause.** The pair of outcome and decision separates risk from defects ([README: Logging and events](../README.md#logging-and-events)). A rising MFA rate looks the same for every cause if you only count prompts. Count the `MFA` pairs in the log lines. The stored events give the other decisions. Their rows without an outcome are the logins with an OTP page together with those continued through SSO. On PostgreSQL:
+**Decisions by cause.** The pair of outcome and decision separates risk from defects ([README: Logging and events](../README.md#logging-and-events)). A rising MFA rate looks the same for every cause if you only count prompts. Count the `MFA` pairs in the log lines. The stored events give the other decisions. Their rows without an outcome are the logins with a further page together with those continued through SSO. On PostgreSQL:
 
 ```sql
 SELECT d ->> 'rba-outcome' AS outcome, d ->> 'rba-decision' AS decision, count(*)
