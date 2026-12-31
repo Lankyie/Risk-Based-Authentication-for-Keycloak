@@ -17,6 +17,7 @@ import org.jboss.logging.Logger;
 import org.keycloak.authentication.AuthenticationFlowContext;
 import org.keycloak.authentication.Authenticator;
 import org.keycloak.connections.jpa.JpaConnectionProvider;
+import org.keycloak.models.AuthenticatorConfigModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
@@ -27,14 +28,16 @@ import org.keycloak.services.validation.Validation;
 
 import com.maxmind.geoip2.exception.GeoIp2Exception;
 
+import de.jlu.rba.authentication.StepSettingsResolver.ResolvedStep;
 import de.jlu.rba.events.RbaEventListenerProvider;
 import de.jlu.rba.geoip.GeoIpComponent;
 import de.jlu.rba.model.decision.RbaOutcome;
 import de.jlu.rba.model.decision.RiskDecision;
 import de.jlu.rba.model.decision.TofuMode;
-import de.jlu.rba.model.decision.TofuPolicy;
+import de.jlu.rba.model.engine.FnnRiskEngine;
 import de.jlu.rba.model.engine.RiskScore;
 import de.jlu.rba.model.engine.ScoringModel;
+import de.jlu.rba.model.engine.SimpleRiskEngine;
 import de.jlu.rba.model.feature.EventMetadata;
 import de.jlu.rba.model.feature.FeatureKey;
 import de.jlu.rba.model.feature.FeatureValues;
@@ -65,6 +68,8 @@ public class RbaAuthenticator implements Authenticator {
    private static final Duration ERROR_LOG_INTERVAL = Duration.ofMinutes(5);
    private static final ErrorThrottle STATS_THROTTLE = new ErrorThrottle("stats", "realm", ERROR_LOG_INTERVAL);
    private static final ErrorThrottle GEOIP_THROTTLE = new ErrorThrottle("GeoIP", null, ERROR_LOG_INTERVAL);
+   private static final ErrorThrottle CONFIG_THROTTLE = new ErrorThrottle("Config", "config", ERROR_LOG_INTERVAL);
+   private static final StepObservationTracker STEP_TRACKER = new StepObservationTracker();
    private static final String GEOIP_THROTTLE_KEY = "global";
    public static final String DECISION_NOTE = "rba.decision";
    static final String OUTCOME_DETAIL = "rba-outcome";
@@ -80,22 +85,20 @@ public class RbaAuthenticator implements Authenticator {
    private final GeoIpComponent geoIpComponent;
    private final RttMeasurementProvider rttMeasurementProvider;
    private final boolean rttEnabled;
-   private final ScoringModel scoringModel;
-   private final TofuPolicy tofuPolicy;
+   private final StepSettingsResolver settingsResolver;
    private final int maxHistoryRows;
 
    public RbaAuthenticator(TransactionRunner transactionRunner, RbaFeatureExtractor featureExtractor,
          UserAgentAnalyzerComponent userAgentComponent,
          GeoIpComponent geoIpComponent, RttMeasurementProvider rttMeasurementProvider, boolean rttEnabled,
-         ScoringModel scoringModel, TofuPolicy tofuPolicy, int maxHistoryRows) {
+         StepSettingsResolver settingsResolver, int maxHistoryRows) {
       this.transactionRunner = Objects.requireNonNull(transactionRunner, "transactionRunner must not be null.");
       this.featureExtractor = featureExtractor;
       this.userAgentComponent = userAgentComponent;
       this.geoIpComponent = geoIpComponent;
       this.rttMeasurementProvider = rttMeasurementProvider;
       this.rttEnabled = rttEnabled;
-      this.scoringModel = Objects.requireNonNull(scoringModel, "Scoring model must not be null.");
-      this.tofuPolicy = Objects.requireNonNull(tofuPolicy, "TOFU policy must not be null.");
+      this.settingsResolver = Objects.requireNonNull(settingsResolver, "settingsResolver must not be null.");
       if (maxHistoryRows <= 0) {
          throw new IllegalArgumentException("max-history-rows must be positive, got " + maxHistoryRows);
       }
@@ -108,15 +111,39 @@ public class RbaAuthenticator implements Authenticator {
       KeycloakSession session = context.getSession();
       RealmModel realm = context.getRealm();
       UserModel user = context.getUser();
+      String realmId = realm.getId();
+      String userId = user.getId();
+      Instant now = Instant.now();
+
+      AuthenticatorConfigModel configuration = context.getAuthenticatorConfig();
+      Map<String, String> stepConfig = (configuration == null || configuration.getConfig() == null) ? Map.of()
+            : configuration.getConfig();
+      String alias = resolveAlias(configuration);
+      String executionId = context.getExecution().getId();
+
+      ResolvedStep step;
+      try {
+         step = settingsResolver.resolve(stepConfig);
+         if (configuration != null && configuration.getId() != null) {
+            logRecoveryIfAny(configuration.getId(), CONFIG_THROTTLE);
+         }
+      } catch (InvalidRiskStepSettingsException e) {
+         String configId = configuration.getId();
+         String reason = "realm=" + realmId + ", alias=" + alias + ", " + e.getMessage() + ". Escalating as "
+               + RbaOutcome.CONFIG_INVALID.name();
+         reportThrottleAttempt(configId, now, reason, null, CONFIG_THROTTLE);
+         handleEscalation(context, user, realmId, userId, reason, RbaOutcome.CONFIG_INVALID,
+               RbaErrorCodes.RBA_CONFIG_INVALID);
+         return;
+      }
+
+      logEffectiveStepIfChanged(realmId, alias, executionId, step);
 
       warnIfHistoryWriterMissing(realm);
       warnIfEventStorageDisabled(realm);
 
       String rawIp = context.getConnection().getRemoteAddr();
       String rawUserAgent = featureExtractor.extractUserAgent(session);
-      String realmId = realm.getId();
-      String userId = user.getId();
-      Instant now = Instant.now();
 
       ScoringGate gate = new ScoringGate();
       String normalizedIp = featureExtractor.normalizeIpAddress(rawIp);
@@ -153,7 +180,8 @@ public class RbaAuthenticator implements Authenticator {
       }
 
       if (!gate.canScore()) {
-         handleSourceUnavailable(context, user, realmId, userId, gate.getFailures().toString());
+         handleEscalation(context, user, realmId, userId, gate.getFailures().toString(), RbaOutcome.SOURCE_UNAVAILABLE,
+               RbaErrorCodes.RBA_SOURCE_UNAVAILABLE);
          return;
       }
 
@@ -185,7 +213,8 @@ public class RbaAuthenticator implements Authenticator {
       } catch (RuntimeException e) {
          reportThrottleAttempt(realmId, now, "failed to load stats or history. Escalating as SOURCE_UNAVAILABLE", e,
                STATS_THROTTLE);
-         handleSourceUnavailable(context, user, realmId, userId, e.getClass().getSimpleName());
+         handleEscalation(context, user, realmId, userId, e.getClass().getSimpleName(), RbaOutcome.SOURCE_UNAVAILABLE,
+               RbaErrorCodes.RBA_SOURCE_UNAVAILABLE);
          return;
       }
 
@@ -200,14 +229,14 @@ public class RbaAuthenticator implements Authenticator {
          logger.debugf("RBA History load: userRows=%d in %d ms.", history.loadedRows(),
                (System.nanoTime() - start) / 1_000_000);
 
-         tofu = tofuPolicy.modeFor(history);
+         tofu = step.tofuPolicy().modeFor(history);
          tofu.ifPresent(tofuMode -> context.getEvent().detail(TOFU_MODE_DETAIL, tofuMode.name()));
 
          if (tofu.isPresent() && tofu.get() != TofuMode.SIMPLE) {
             decision = tofu.get() == TofuMode.REQUIRE_MFA ? RiskDecision.MFA : RiskDecision.ALLOW;
             outcome = RbaOutcome.TOFU;
          } else {
-            ScoringModel model = tofu.isPresent() ? tofuPolicy.scoringModel() : scoringModel;
+            ScoringModel model = tofu.isPresent() ? step.tofuPolicy().scoringModel() : step.scoringModel();
             modelId = model.engine().modelId();
             GlobalStats globalStats = snapshot;
             try {
@@ -370,21 +399,69 @@ public class RbaAuthenticator implements Authenticator {
             .ifPresent(recovery -> logger.info(throttle.formatRecoveryMessage(key, recovery)));
    }
 
-   private void handleSourceUnavailable(AuthenticationFlowContext context, UserModel user, String realmId,
-         String userId, String reason) {
-      recordOutcome(context, RbaOutcome.SOURCE_UNAVAILABLE);
+   private void handleEscalation(AuthenticationFlowContext context, UserModel user, String realmId,
+         String userId, String reason, RbaOutcome outcome, String errorCode) {
+      recordOutcome(context, outcome);
 
       if (user.credentialManager().isConfiguredFor(OTPCredentialModel.TYPE)) {
-         logger.debugf("RBA sources unavailable for realm=%s user=%s (%s). Falling back to MFA challenge.", realmId,
+         logger.debugf("RBA escalation (%s) for realm=%s user=%s (%s). Falling back to MFA challenge.", outcome,
+               realmId,
                userId, reason);
 
          context.getAuthenticationSession().setAuthNote(DECISION_NOTE, RiskDecision.MFA.name());
          context.getEvent().detail(DECISION_DETAIL, RiskDecision.MFA.name());
          context.success();
       } else {
-         logger.debugf("RBA sources unavailable for realm=%s user=%s (%s). Failing closed by denying login.", realmId,
-               userId, reason);
-         rejectWithoutCounting(context, RbaErrorCodes.RBA_SOURCE_UNAVAILABLE);
+         logger.debugf("RBA escalation (%s) for realm=%s user=%s (%s). Failing closed by denying login.", outcome,
+               realmId, userId, reason);
+         rejectWithoutCounting(context, errorCode);
+      }
+   }
+
+   private static String resolveAlias(AuthenticatorConfigModel configuration) {
+      if (configuration == null) {
+         return "<none>";
+      }
+      String rawAlias = configuration.getAlias();
+      if (rawAlias == null || rawAlias.isBlank()) {
+         return "<none>";
+      }
+      return rawAlias;
+   }
+
+   private void logEffectiveStepIfChanged(String realmId, String alias, String executionId, ResolvedStep step) {
+      StepObservationTracker.Observation observation = STEP_TRACKER.observe(executionId, step);
+      if (observation == StepObservationTracker.Observation.UNCHANGED) {
+         return;
+      }
+
+      var mainModel = step.scoringModel();
+      var tofuPolicy = step.tofuPolicy();
+      var mainThresholds = mainModel.thresholds();
+      var tofuThresholds = tofuPolicy.scoringModel().thresholds();
+
+      logger.infof(
+            "RBA step effective: realm=%s, alias=%s, execution=%s, model=%s, mfa-threshold=%.3f, reject-threshold=%.3f, reject-activated=%s, tofu-mode=%s, tofu-threshold=%d, tofu-risk-threshold-mfa=%.3f",
+            realmId, alias, executionId, mainModel.engine().modelId(), mainThresholds.mfaThreshold(),
+            mainThresholds.rejectThreshold(), mainThresholds.rejectThresholdEnabled(), tofuPolicy.mode(),
+            tofuPolicy.threshold(), tofuThresholds.mfaThreshold());
+
+      if (mainModel.engine() instanceof FnnRiskEngine) {
+         logger.warnf(
+               "RBA FNN model=FNN is not production-ready for realm=%s, alias=%s. The weights are fitted to another population (thresholds uncalibrated after switching), floor ~500 users, published model is own attack surface. See README warning 'Limits of the bundled FNN model' before enabling.",
+               realmId, alias);
+      }
+      if (rttEnabled) {
+         if (mainModel.engine() instanceof FnnRiskEngine) {
+            logger.warnf(
+                  "RBA RTT rtt-enabled=true for realm=%s, alias=%s, but FNN does not use RTT for scoring. RTT measurements may be collected but do not affect the FNN risk score.",
+                  realmId, alias);
+         }
+         if (mainModel.engine() instanceof SimpleRiskEngine) {
+            logger.warnf(
+                  "RBA RTT rtt-enabled=true for realm=%s, alias=%s, but SIMPLE does not use RTT for scoring. RTT measurements may be collected but do not affect the risk score.",
+                  realmId, alias);
+         }
       }
    }
 

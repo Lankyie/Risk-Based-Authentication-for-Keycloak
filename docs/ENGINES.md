@@ -1,6 +1,6 @@
 # Engines
 
-An engine computes the risk score of a login from its features ([FEATURES.md](FEATURES.md)), the user's history and the realm statistics. The extension ships three engines: SIMPLE, EXTEND and FNN. The engine for users past the TOFU phase is set with `rba-model`. The README section [Choosing an engine](../README.md#choosing-an-engine) explains when to use which. This page explains how each engine computes its score and how the score becomes a decision.
+An engine computes the risk score of a login from its features ([FEATURES.md](FEATURES.md)), the user's history and the realm statistics. The extension ships three engines: SIMPLE, EXTEND and FNN. The engine for users past the TOFU phase is set with `rba-model` in the [settings of the risk step](../README.md#risk-step-settings). The README section [Choosing an engine](../README.md#choosing-an-engine) explains when to use which. This page explains how each engine computes its score and how the score becomes a decision.
 
 ## From score to decision
 
@@ -21,11 +21,11 @@ Every engine returns a score $s \in [0, 1]$. The thresholds turn it into a decis
 | $\theta_{\text{reject}}$ | `risk-threshold-reject-logins` | `0.8` |
 | rejection activated | `risk-threshold-reject-logins-activated` | `false` |
 
-$\theta_{\text{MFA}}$ must lie in $[0.10, 0.99]$. With rejection activated, $\theta_{\text{reject}}$ must lie in the same range and be greater than $\theta_{\text{MFA}}$. Otherwise Keycloak does not start. A score outside $[0, 1]$ is treated as a scoring failure, and the login gets `MFA`.
+$\theta_{\text{MFA}}$ must lie in $[0.10, 0.99]$. With rejection activated, $\theta_{\text{reject}}$ must lie in the same range and be greater than $\theta_{\text{MFA}}$. Otherwise the login is not scored and is escalated ([ARCHITECTURE.md](ARCHITECTURE.md#51-failure-handling)). A score outside $[0, 1]$ is treated as a scoring failure, and the login gets `MFA`.
 
 The engines produce different score distributions. A threshold that suits EXTEND does not suit FNN. Re-tune the thresholds after switching the engine.
 
-In the TOFU phase with `tofu-mode=SIMPLE`, new users are scored by SIMPLE against `tofu-risk-threshold-mfa` (default `0.5`). This path never rejects. The TOFU reject keys are ignored with a WARN, because a regular user on a new device in a new network already reaches the maximum score.
+In the TOFU phase with `tofu-mode=SIMPLE`, new users are scored by SIMPLE against `tofu-risk-threshold-mfa` (default `0.5`). This path never rejects, because a regular user on a new device in a new network already reaches the maximum score.
 
 ## SIMPLE
 
@@ -35,7 +35,7 @@ SIMPLE checks whether the IP address and the User-Agent string of the login occu
 s = \frac{1}{2} \Big( \mathbf{1}\left[\, \text{ip} \notin H_u \,\right] + \mathbf{1}\left[\, \text{ua} \notin H_u \,\right] \Big) \in \{0,\ 0.5,\ 1\}
 ```
 
-The User-Agent string is compared by its hash. The sentinel never matches. SIMPLE uses no realm statistics, no weights and no round-trip time. With `rtt-enabled=true` the measurement is stored, but it does not reach the score, and the startup log warns about this combination.
+The User-Agent string is compared by its hash. The sentinel never matches. SIMPLE uses no realm statistics, no weights and no round-trip time. With `rtt-enabled=true` the measurement is stored, but it does not reach the score, and a WARN is logged together with the settings of the step.
 
 Each decision can be traced to the two comparisons. The score has only three values and does not reflect how common a value is in the realm.
 
@@ -128,7 +128,7 @@ s = \frac{1}{1 + e^{-(r - m)/k}}, \qquad m = 0,\ k = 1 \quad\Rightarrow\quad s =
 The mapping is monotone. It changes what a threshold means, not the order of logins.
 
 **Behaviour worth knowing:**
-- A value the user has never shown contributes the fixed term $\ln 4$, whatever its frequency in the realm. A value the user has shown rarely has no such cap. In a large realm, a completely new value can therefore score lower than a rare one.
+- A value the user has never shown contributes the fixed term $\ln 4$, whatever its frequency in the realm. A value the user has shown rarely has no such cap. In a large realm, a completely new value can therefore score lower than a rare one. The same applies to a new User-Agent that shares only a coarse feature with the history: a single login from one phone can raise the score of every other phone, because the device type is then no longer completely new.
 - With `rtt-enabled=true`, a login without a measurement has no local RTT likelihood and gets the $\ln 4$ term. Users who block JavaScript score higher.
 - The resolution of the score grows with the number of rows in the realm. The same threshold behaves differently in a small and in a large realm.
 - EXTEND needs at least one row and one user in the window, and the user's rows must not exceed the realm's rows. Otherwise the login ends as `SCORING_FAILED` and gets `MFA`. A user without rows would score 1. Behind TOFU this does not occur, because users without rows always get `MFA`.
@@ -154,9 +154,9 @@ h_i = \varphi\!\left(W_i h_{i-1} + b_i\right) \in \mathbb{R}^{48} \ \ (i = 1, \d
 s = \sigma\!\left(w_6^{\top} h_5 + b_6\right)
 ```
 
-$\varphi(z) = \max(z,\ 0.3\,z)$ is a leaky ReLU, and $\sigma$ is the logistic function. The network has 10 273 parameters. FNN does not use the round-trip time. With `rtt-enabled=true` the measurement is stored, but it does not reach the score, and the startup log warns about this combination.
+$\varphi(z) = \max(z,\ 0.3\,z)$ is a leaky ReLU, and $\sigma$ is the logistic function. The network has 10 273 parameters. FNN does not use the round-trip time. With `rtt-enabled=true` the measurement is stored, but it does not reach the score, and a WARN is logged together with the settings of the step.
 
-**Bundled model.** The weights are a text resource in the JAR named `fnn-rba-rotter-2025`. A header names the model, its source hash, the inputs and their order, the parameter count, the activations and the layers. The matrices follow. The topology is defined in the code, and the file only fills it. When `rba-model=FNN`, the loader checks at startup the header, the topology, the parameter count, the input order and the file size. Any mismatch stops Keycloak from starting. There is no setting for another model file.
+**Bundled model.** The weights are a text resource in the JAR named `fnn-rba-rotter-2025`. A header names the model, its source hash, the inputs and their order, the parameter count, the activations and the layers. The matrices follow. The topology is defined in the code, and the file only fills it. At every startup, whichever engine is selected, the loader checks the header, the topology, the parameter count, the input order and the file size. Any mismatch stops Keycloak from starting. There is no setting for another model file.
 
 Event detail `rba-model`: `FNN fnn-rba-rotter-2025@<source hash>`, with the source hash `92ed6e94f780782a5486866d32a997fd8a591f078043931bda04aad4510f2ca4`. Based on Rotter et al. [4].
 
@@ -172,7 +172,7 @@ Read the README section [Limits of the bundled FNN model](../README.md#limits-of
 |---|---|---|---|---|---|
 | Score | 0.691 | 0.632 | 0.573 | 0.019 | 1.0e-04 |
 
-Below about 500 users the score collapses for every login. The collapse happens before the threshold is applied, so no threshold compensates for it.
+Below about 500 users the score collapses for every login. The collapse happens before the threshold is applied, so no threshold compensates for it. The log and `rba-score` show six decimal places, so such a score can appear as `0.000000`, even for a login from an unknown country and device.
 
 **Pockets.** A neural network is not monotone in its inputs. It can have pockets, input combinations that score lower than more suspicious ones. With the weights public, an attacker can search for them offline, without login attempts. The victim's own history stays unknown to them, but the realm-wide likelihoods of common browsers, systems and countries are easy to estimate.
 

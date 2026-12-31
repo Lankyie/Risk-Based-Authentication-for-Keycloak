@@ -10,13 +10,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 
 import java.lang.reflect.Field;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.keycloak.models.KeycloakSession;
 import org.mockito.MockedConstruction;
 
 import de.jlu.rba.TestConfigScope;
-import de.jlu.rba.model.decision.TofuMode;
 import de.jlu.rba.model.decision.TofuPolicy;
 import de.jlu.rba.persistence.TransactionRunner;
 import ua_parser.Parser;
@@ -24,8 +24,6 @@ import ua_parser.Parser;
 class RbaAuthenticatorFactoryTest {
 
         private static final String MAX_HISTORY_ROWS = "max-history-rows";
-        private static final String TOFU_THRESHOLD = "tofu-threshold";
-        private static final String TOFU_MODE = "tofu-mode";
         private static final String GEOIP_INTERVAL = "geoip-reload-interval-minutes";
         private static final String RTT_ENABLED = "rtt-enabled";
 
@@ -80,45 +78,9 @@ class RbaAuthenticatorFactoryTest {
                 RbaAuthenticatorFactory factory = initializedFactory(
                                 new TestConfigScope());
 
-                assertEquals(12, tofuPolicy(factory).threshold());
-        }
-
-        @Test
-        void acceptsTofuThresholdOne() throws Exception {
-                RbaAuthenticatorFactory factory = initializedFactory(
-                                new TestConfigScope().withInt(TOFU_THRESHOLD, 1));
-
-                assertEquals(1, tofuPolicy(factory).threshold());
-        }
-
-        @Test
-        void rejectsZeroTofuThreshold() {
-                RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
-
-                IllegalStateException exception = assertThrows(
-                                IllegalStateException.class,
-                                () -> factory.init(
-                                                new TestConfigScope()
-                                                                .withInt(TOFU_THRESHOLD, 0)));
-
                 assertEquals(
-                                "RBA: tofu-threshold must be positive, got 0",
-                                exception.getMessage());
-        }
-
-        @Test
-        void rejectsNegativeTofuThreshold() {
-                RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
-
-                IllegalStateException exception = assertThrows(
-                                IllegalStateException.class,
-                                () -> factory.init(
-                                                new TestConfigScope()
-                                                                .withInt(TOFU_THRESHOLD, -1)));
-
-                assertEquals(
-                                "RBA: tofu-threshold must be positive, got -1",
-                                exception.getMessage());
+                                RiskStepSettings.BUILT_IN_DEFAULTS.tofuThreshold(),
+                                tofuPolicy(factory).threshold());
         }
 
         @Test
@@ -166,29 +128,9 @@ class RbaAuthenticatorFactoryTest {
                 RbaAuthenticatorFactory factory = initializedFactory(
                                 new TestConfigScope());
 
-                assertEquals(TofuMode.REQUIRE_MFA, tofuPolicy(factory).mode());
-        }
-
-        @Test
-        void acceptsConfiguredTofuMode() throws Exception {
-                RbaAuthenticatorFactory factory = initializedFactory(
-                                new TestConfigScope()
-                                                .with(TOFU_MODE, TofuMode.LOG_AND_ALLOW.name()));
-
-                assertEquals(TofuMode.LOG_AND_ALLOW, tofuPolicy(factory).mode());
-        }
-
-        @Test
-        void rejectsUnknownTofuMode() {
-                RbaAuthenticatorFactory factory = new RbaAuthenticatorFactory();
-
-                IllegalStateException exception = assertThrows(
-                                IllegalStateException.class,
-                                () -> factory.init(
-                                                new TestConfigScope()
-                                                                .with(TOFU_MODE, "UNKNOWN_MODE")));
-
-                assertTrue(exception.getMessage().contains(TOFU_MODE));
+                assertEquals(
+                                RiskStepSettings.BUILT_IN_DEFAULTS.tofuMode(),
+                                tofuPolicy(factory).mode());
         }
 
         @Test
@@ -206,7 +148,7 @@ class RbaAuthenticatorFactoryTest {
                 assertNull(readField(authenticator, "rttMeasurementProvider"));
                 assertNotNull(readField(authenticator, "userAgentComponent"));
                 assertNotNull(readField(authenticator, "geoIpComponent"));
-                assertNotNull(readField(authenticator, "scoringModel"));
+                assertNotNull(readField(authenticator, "settingsResolver"));
                 assertEquals(runner, readField(authenticator, "transactionRunner"));
         }
 
@@ -225,7 +167,7 @@ class RbaAuthenticatorFactoryTest {
                 assertNotNull(readField(authenticator, "rttMeasurementProvider"));
                 assertNotNull(readField(authenticator, "userAgentComponent"));
                 assertNotNull(readField(authenticator, "geoIpComponent"));
-                assertNotNull(readField(authenticator, "scoringModel"));
+                assertNotNull(readField(authenticator, "settingsResolver"));
                 assertEquals(runner, readField(authenticator, "transactionRunner"));
         }
 
@@ -321,7 +263,12 @@ class RbaAuthenticatorFactoryTest {
 
         private static TofuPolicy tofuPolicy(
                         RbaAuthenticatorFactory factory) throws Exception {
+                return resolver(factory).resolve(Map.of()).tofuPolicy();
+        }
 
-                return (TofuPolicy) readField(factory, "tofuPolicy");
+        private static StepSettingsResolver resolver(
+                        RbaAuthenticatorFactory factory) throws Exception {
+
+                return (StepSettingsResolver) readField(factory, "settingsResolver");
         }
 }
