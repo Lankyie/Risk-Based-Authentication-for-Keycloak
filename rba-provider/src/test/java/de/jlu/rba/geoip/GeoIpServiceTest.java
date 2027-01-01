@@ -80,8 +80,8 @@ class GeoIpServiceTest {
         Country country = mock(Country.class);
 
         when(countryReader.country(ip)).thenReturn(response);
-        when(response.getCountry()).thenReturn(country);
-        when(country.getIsoCode()).thenReturn("US");
+        when(response.country()).thenReturn(country);
+        when(country.isoCode()).thenReturn("US");
 
         assertEquals("US", geoIpService.getCountryCode(ip));
     }
@@ -121,7 +121,7 @@ class GeoIpServiceTest {
         AsnResponse response = mock(AsnResponse.class);
 
         when(asnReader.asn(ip)).thenReturn(response);
-        when(response.getAutonomousSystemNumber()).thenReturn(15169L);
+        when(response.autonomousSystemNumber()).thenReturn(15169L);
 
         assertEquals("15169", geoIpService.getAsn(ip));
     }
