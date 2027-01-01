@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.keycloak.http.HttpRequest;
 import org.keycloak.models.KeycloakContext;
 import org.keycloak.models.KeycloakSession;
 
@@ -76,10 +77,12 @@ class RbaFeatureExtractorTest {
     void testExtractUserAgent_ValidHeaderPresent() {
         KeycloakSession sessionMock = mock(KeycloakSession.class);
         KeycloakContext contextMock = mock(KeycloakContext.class);
+        HttpRequest requestMock = mock(HttpRequest.class);
         HttpHeaders headersMock = mock(HttpHeaders.class);
 
         when(sessionMock.getContext()).thenReturn(contextMock);
-        when(contextMock.getRequestHeaders()).thenReturn(headersMock);
+        when(contextMock.getHttpRequest()).thenReturn(requestMock);
+        when(requestMock.getHttpHeaders()).thenReturn(headersMock);
         when(headersMock.getRequestHeader("User-Agent"))
                 .thenReturn(List.of("Mozilla/5.0 (Windows NT 10.0; Win64; x64)"));
 
@@ -100,10 +103,12 @@ class RbaFeatureExtractorTest {
     void testExtractUserAgent_HeaderMissingOrEmpty() {
         KeycloakSession sessionMock = mock(KeycloakSession.class);
         KeycloakContext contextMock = mock(KeycloakContext.class);
+        HttpRequest requestMock = mock(HttpRequest.class);
         HttpHeaders headersMock = mock(HttpHeaders.class);
 
         when(sessionMock.getContext()).thenReturn(contextMock);
-        when(contextMock.getRequestHeaders()).thenReturn(headersMock);
+        when(contextMock.getHttpRequest()).thenReturn(requestMock);
+        when(requestMock.getHttpHeaders()).thenReturn(headersMock);
         when(headersMock.getRequestHeader("User-Agent")).thenReturn(null);
 
         assertEquals(FeatureValues.UNRESOLVED, extractor.extractUserAgent(sessionMock));

@@ -153,7 +153,7 @@ class GeoIpFixtureTest {
 
          when(context.getSession()
                .getContext()
-               .getRequestHeaders())
+               .getHttpRequest().getHttpHeaders())
                .thenReturn(httpHeaders);
 
          when(context.getRealm().getId())

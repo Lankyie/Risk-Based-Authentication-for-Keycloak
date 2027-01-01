@@ -23,7 +23,7 @@ public class RbaFeatureExtractor {
             return FeatureValues.UNRESOLVED;
         }
 
-        HttpHeaders headers = session.getContext().getRequestHeaders();
+        HttpHeaders headers = session.getContext().getHttpRequest().getHttpHeaders();
         List<String> userAgentHeaders = headers.getRequestHeader("User-Agent");
         return userAgentOrSentinelList(userAgentHeaders);
     }
