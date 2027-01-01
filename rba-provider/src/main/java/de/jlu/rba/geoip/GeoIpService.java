@@ -62,8 +62,8 @@ public class GeoIpService implements AutoCloseable {
         }
         try {
             CountryResponse response = countryReader.country(ipAddress);
-            if (response.getCountry() != null && response.getCountry().getIsoCode() != null) {
-                return response.getCountry().getIsoCode();
+            if (response.country() != null && response.country().isoCode() != null) {
+                return response.country().isoCode();
             }
         } catch (AddressNotFoundException e) {
             return FeatureValues.UNRESOLVED;
@@ -77,8 +77,8 @@ public class GeoIpService implements AutoCloseable {
         }
         try {
             AsnResponse response = asnReader.asn(ipAddress);
-            if (response.getAutonomousSystemNumber() != null) {
-                return String.valueOf(response.getAutonomousSystemNumber());
+            if (response.autonomousSystemNumber() != null) {
+                return String.valueOf(response.autonomousSystemNumber());
             }
         } catch (AddressNotFoundException e) {
             return FeatureValues.UNRESOLVED;
