@@ -288,7 +288,7 @@ The extension stores a profile of login contexts per user: time, IP address, cou
 - **Pseudonymisation is not implemented.**
 
 # Development
-With JDK 21, `./mvnw package` in `rba-provider/` builds the JAR, and `./mvnw verify` runs the same checks as CI. [ARCHITECTURE.md](docs/ARCHITECTURE.md#2-building-blocks) describes the structure of the code.
+With JDK 21, `./mvnw package` in `rba-provider/` builds the JAR, and `./mvnw verify` runs the same checks as CI. [ARCHITECTURE.md](docs/ARCHITECTURE.md#2-building-blocks) describes the structure of the code. [AI-USAGE.md](docs/AI-USAGE.md) explains the role of AI in the development.
 
 For a local Keycloak with PostgreSQL and `geoipupdate` in Docker Compose, copy `.env.example` to `.env`, fill it in and run:
 
