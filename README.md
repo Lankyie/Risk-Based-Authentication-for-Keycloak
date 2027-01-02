@@ -29,6 +29,7 @@
   - [Statistics and retention](#statistics-and-retention)
 - [Data protection and retention](#data-protection-and-retention)
 - [Development](#development)
+  - [Setup script for test realms](#setup-script-for-test-realms)
 - [Citation and acknowledgements](#citation-and-acknowledgements)
 - [License](#license)
 
@@ -61,7 +62,7 @@ For the extension architecture, see [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Quick start
 1. Put `risk-based-authentication-<version>.jar` from the [latest release](https://github.com/Lankyie/Risk-Based-Authentication-for-Keycloak/releases/latest) into `providers/` and the two [GeoIP databases](#geoip-databases) into `/opt/keycloak/data/geoip/`. The extension creates its tables in Keycloak's database at startup.
-2. Set up the realm with the [Activation Checklist](#activation-checklist).
+2. Set up the realm with the [Activation Checklist](#activation-checklist). For a test realm in the local Docker stack, a [script](#setup-script-for-test-realms) does most of it.
 3. Log in. The first login always requires a second factor, because there is no history to score yet. Afterwards the table `rba_login_history` holds one row.
 
 No setting is required. By default the extension uses EXTEND, asks for a second factor from a score of 0.5 and never denies ([Configuration](#configuration)).
@@ -297,6 +298,28 @@ mkdir -p geoip-data
 ```
 
 The script builds the JAR and starts the stack. The Admin Console is at `http://localhost:8082/admin`.
+
+## Setup script for test realms
+`scripts/setup-realm.sh` prepares an existing realm for a test. It needs `jq`. `scripts/kcadm.sh` passes its calls on to the `keycloak-dev` container. Export `KC_BOOTSTRAP_ADMIN_USERNAME` and `KC_BOOTSTRAP_ADMIN_PASSWORD` with the values from `.env`, then run:
+
+```shell
+KCADM=./scripts/kcadm.sh ./scripts/setup-realm.sh <realm>
+```
+
+The script
+- adds `rba-history-writer` to the event listeners of the realm and keeps the existing ones,
+- enables the required action **Configure OTP**,
+- copies the flow `browser` to `rba-browser`, adds the steps from the [layout](#authentication-flow-layout) and disables the copied 2FA sub-flow. `RBA RTT Prepare` is always added and does nothing while RTT is off.
+
+It takes about a minute. If it stops with an error, fix the cause and run it again.
+
+The script does not bind the flow, because that changes the login of every user in the realm. Check the flow and the [GeoIP databases](#geoip-databases), then bind it in the Admin Console or with:
+
+```shell
+./scripts/kcadm.sh update realms/<realm> -s browserFlow=rba-browser
+```
+
+For production, set up the realm with your own tooling and use the [Activation Checklist](#activation-checklist) as the reference.
 
 # Citation and acknowledgements
 To cite this extension, use **Cite this repository** on the repository page. The citation data is in [CITATION.cff](CITATION.cff).
